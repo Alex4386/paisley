@@ -1,0 +1,33 @@
+[package]
+name = "central-native"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "CEntral's native library: the wince emulator (wince-ffi, C API) plus WebAssembly host DLL plugins and archive extraction"
+
+[lib]
+# One static library for the app: wince-ffi's wce_* C API comes along with the cen_* API of this crate.
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+# Pure Rust only (no C libraries to cross-compile for iOS).
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+sevenz-rust2 = { version = "0.28.0", default-features = false, features = ["util", "deflate", "ppmd"] }
+tar = { version = "0.4.46", default-features = false }
+wasmi = { version = "2.0.6" }
+wince-ffi = { path = "../../../../wince/ffi" }
+wince-hle = { path = "../../../../wince/hle" }
+serde_json = "1"
+encoding_rs = "0.8"
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+
+[dev-dependencies]
+# Writing 7z archives in tests.
+sevenz-rust2 = { version = "0.28.0", default-features = false, features = ["util", "compress"] }

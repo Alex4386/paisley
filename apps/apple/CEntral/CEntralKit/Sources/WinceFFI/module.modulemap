@@ -1,0 +1,8 @@
+// The C APIs of CEntral's native library: wince.h (the emulator, wince/ffi) and central.h (WebAssembly plugins,
+// archives, device profiles; apps/apple/CEntral/Native). libcentral_native.a is built by Scripts/build-native.sh.
+module WinceFFI {
+    header "../../../../../../wince/ffi/include/wince.h"
+    header "../../../Native/include/central.h"
+    link "central_native"
+    export *
+}
