@@ -61,6 +61,12 @@ extern "C" {
 /* audio_stop id meaning "every sound" */
 #define WCE_AUDIO_ALL (-1)
 
+/* host_call: argument words passed, and its results. */
+#define WCE_HOST_CALL_ARGS 8
+#define WCE_HOST_CALL_MISSING (-1) /* the export is not implemented */
+#define WCE_HOST_CALL_OK 0         /* out[0] is the return value */
+#define WCE_HOST_CALL_SET_ERROR 1  /* out[0] is the return value, out[1] the thread's last error */
+
 /* Output of fs_stat: 40 bytes, 8-aligned, little-endian. Times are ms since the Unix epoch (UTC). */
 typedef struct WceStat {
     uint32_t is_dir;
@@ -166,6 +172,15 @@ typedef struct WcePlatform {
     void (*wave_write)(void *user, uint32_t id, const uint8_t *pcm, size_t pcm_len);
     void (*wave_reset)(void *user, uint32_t id);
     void (*wave_close)(void *user, uint32_t id);
+
+    /* Plugin host DLLs (config "hostDlls" entries with "exports"): runs export `name` of DLL `dll` (lower-case file
+     * name, e.g. "oem.dll") synchronously on the emulator thread. args: WCE_HOST_CALL_ARGS words (R0..R3, then stack
+     * words; the callee's arity is unknown). Write the return value to out[0]; return WCE_HOST_CALL_OK, or
+     * WCE_HOST_CALL_SET_ERROR with the thread's last error in out[1], or WCE_HOST_CALL_MISSING when the export is not
+     * implemented. Guest memory is reachable with wce_guest_read / wce_guest_write during the call.
+     * NULL = no plugin DLLs (their exports report ERROR_PROC_NOT_FOUND). */
+    int32_t (*host_call)(void *user, const char *dll, size_t dll_len, const char *name, size_t name_len,
+                         const uint32_t *args, uint32_t *out);
 } WcePlatform;
 
 /* -- Emulator ------------------------------------------------------------------------------------------------ */
@@ -225,6 +240,13 @@ int wce_emu_list(WceEmu *emu, const char *ce_path, char *out_json, size_t cap);
 
 /* Terminates the running process. */
 void wce_emu_stop(WceEmu *emu);
+
+/* -- Guest memory during host_call ----------------------------------------------------------------------------- */
+
+/* Copy len bytes between guest address addr and buf. Only valid inside a host_call callback, on its thread.
+ * 1 = done; 0 = unmapped (or, for writes, read-only) memory, or no host_call running. */
+int wce_guest_read(uint32_t addr, uint8_t *buf, size_t len);
+int wce_guest_write(uint32_t addr, const uint8_t *buf, size_t len);
 
 #ifdef __cplusplus
 }

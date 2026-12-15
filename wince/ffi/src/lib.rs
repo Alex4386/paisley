@@ -15,6 +15,8 @@ pub mod ops;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod capi;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod chostdll;
 
 #[cfg(target_arch = "wasm32")]
 pub mod wasm_api;

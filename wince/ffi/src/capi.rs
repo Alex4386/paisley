@@ -6,6 +6,7 @@
 //! under the running call. A busy flag makes such inner calls fail like an invalid handle, and an inner
 //! `wce_emu_free` is deferred until the outer call returns (the same rules as the wasm handle table).
 
+use crate::chostdll::CHostDlls;
 use crate::constants::RESULT_INVALID;
 use crate::cplatform::{CPlatform, WcePlatform};
 use crate::ops;
@@ -58,7 +59,12 @@ pub unsafe extern "C" fn wce_emu_new(platform: *const WcePlatform, config_json: 
     let Some(t) = (unsafe { platform.as_ref() }) else { return std::ptr::null_mut() };
     let cfg = unsafe { cstr(config_json) }.unwrap_or(b"");
     match ops::new_emu(Box::new(CPlatform::new(*t)), cfg) {
-        Some(e) => Box::into_raw(Box::new(WceEmu { state: Cell::new(State::Ready), emu: UnsafeCell::new(e) })),
+        Some(mut e) => {
+            if let Some(f) = t.host_call {
+                e.set_host_dlls(Box::new(CHostDlls::new(f, t.user)));
+            }
+            Box::into_raw(Box::new(WceEmu { state: Cell::new(State::Ready), emu: UnsafeCell::new(e) }))
+        }
         None => std::ptr::null_mut(),
     }
 }

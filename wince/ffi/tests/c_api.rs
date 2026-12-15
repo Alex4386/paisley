@@ -185,6 +185,7 @@ fn table(h: &mut Host) -> WcePlatform {
         wave_write: None,
         wave_reset: None,
         wave_close: None,
+        host_call: None,
     }
 }
 

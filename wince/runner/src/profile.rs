@@ -7,7 +7,7 @@
 use crate::constants::PROFILE_FILE;
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use wince_hle::device_profile::{DeviceProfile, parse_profile};
+use wince_hle::device_profile::{DeviceProfile, inline_host_dll_paths, parse_profile};
 
 pub struct Loaded {
     pub path: PathBuf,
@@ -38,26 +38,6 @@ pub fn find(explicit: Option<&Path>, mounts: &[(String, PathBuf)]) -> Result<Opt
     let bytes = inline_host_dll_paths(&bytes, &base).map_err(|e| format!("profile {}: {e}", path.display()))?;
     let profile = parse_profile(&bytes).map_err(|e| format!("profile {}: {e}", path.display()))?;
     Ok(Some(Loaded { path, profile }))
-}
-
-/// Replaces each hostDlls entry's "path" with the file's bytes as "image". Documents without such entries (or that
-/// are not JSON; parse_profile reports that) come back unchanged.
-fn inline_host_dll_paths(json: &[u8], base: &Path) -> Result<Vec<u8>, String> {
-    let Ok(mut v) = serde_json::from_slice::<serde_json::Value>(json) else { return Ok(json.to_vec()) };
-    let Some(dlls) = v.get_mut("hostDlls").and_then(serde_json::Value::as_array_mut) else { return Ok(json.to_vec()) };
-    let mut changed = false;
-    for d in dlls.iter_mut().filter_map(serde_json::Value::as_object_mut) {
-        let Some(rel) = d.get("path").and_then(serde_json::Value::as_str).map(str::to_string) else { continue };
-        if d.contains_key("image") {
-            return Err(format!("hostDlls: {rel}: give \"path\" or \"image\", not both"));
-        }
-        let file = base.join(&rel);
-        let data = std::fs::read(&file).map_err(|e| format!("hostDlls: {}: {e}", file.display()))?;
-        d.remove("path");
-        d.insert("image".into(), wince_hle::host_dll::base64_encode(&data).into());
-        changed = true;
-    }
-    Ok(if changed { serde_json::to_vec(&v).map_err(|e| e.to_string())? } else { json.to_vec() })
 }
 
 /// --mount entries plus the profile's mounts that --mount does not cover. `ask` supplies a host folder for a profile

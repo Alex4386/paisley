@@ -6,10 +6,7 @@ use std::cell::Cell;
 use std::ffi::c_char;
 use wince_hle::host_dll::{GuestMem, HOST_CALL_ARGS, HostCallResult, HostDlls};
 
-/// `host_call` result: the export is not implemented.
-const CALL_MISSING: i32 = -1;
-/// `host_call` result: out[0] is the return value, and out[1] the last error.
-const CALL_SET_ERROR: i32 = 1;
+use crate::constants::{HOST_CALL_MISSING as CALL_MISSING, HOST_CALL_SET_ERROR as CALL_SET_ERROR};
 
 #[link(wasm_import_module = "wce_host")]
 unsafe extern "C" {

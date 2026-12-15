@@ -114,7 +114,12 @@ void    wce_emu_set_gps_fix(WceEmu *, int has_fix, double time_ms, double lat, d
                             double speed, double heading, double accuracy, int satellites);
 int     wce_emu_list(WceEmu *, const char *ce_path, char *out_json, size_t cap); /* -1 missing, else bytes needed */
 void    wce_emu_stop(WceEmu *);
+int     wce_guest_read(uint32_t addr, uint8_t *buf, size_t len);         /* inside host_call only */
+int     wce_guest_write(uint32_t addr, const uint8_t *buf, size_t len);  /* 1 = done, 0 = unmapped */
 ```
+
+Plugin host DLLs reach a native embedder through `WcePlatform.host_call` (same contract as the wasm `host_call`
+import below; NULL = none), with guest memory through `wce_guest_read` / `wce_guest_write` (`ffi/src/chostdll.rs`).
 
 ## WASM ABI (wince_ffi.wasm <-> wince/src/host)
 

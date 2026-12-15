@@ -126,6 +126,8 @@ fn platform_field_offsets() {
     assert_eq!(offset_of!(WcePlatform, emit), 27 * w);
     assert_eq!(offset_of!(WcePlatform, wave_open), 28 * w);
     assert_eq!(offset_of!(WcePlatform, wave_close), 31 * w);
+    assert_eq!(offset_of!(WcePlatform, host_call), 32 * w);
+    assert_eq!(std::mem::size_of::<WcePlatform>(), 33 * w);
 }
 
 /// Stat values a JS host can produce: sizes as doubles beyond 2^53, fractional, negative zero, infinities.
