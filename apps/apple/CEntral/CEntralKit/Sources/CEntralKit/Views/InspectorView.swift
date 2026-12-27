@@ -78,7 +78,7 @@ struct StatsTab: View {
             Section {
                 LabeledContent("MIPS", value: String(format: "%.2f", session.stats.mips))
                 LabeledContent("Frames/s", value: "\(session.stats.fps)")
-                LabeledContent("API calls", value: "\(session.stats.apiCalls)")
+                LabeledContent("API calls/s", value: "\(session.stats.apiCalls)")
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     LabeledContent("Uptime", value: session.stats.startedAt.map { Self.uptime(ctx.date.timeIntervalSince($0)) } ?? "–")
                 }

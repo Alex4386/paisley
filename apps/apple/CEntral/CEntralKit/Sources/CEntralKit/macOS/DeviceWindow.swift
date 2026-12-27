@@ -35,6 +35,17 @@ final class DeviceLoader: ObservableObject {
     }
 
     private func load(_ url: URL) {
+        // A plain folder (no profile at its root) or a program is not a device: the default device mounts or runs it,
+        // as when it is dropped on a device window.
+        var isDir: ObjCBool = false
+        FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+        let plainFolder = isDir.boolValue && DeviceProfile.profileFile(in: url) == nil
+        if plainFolder || url.pathExtension.lowercased() == "exe" {
+            let session = EmulatorSession(profile: .defaultDevice())
+            state = .ready(session)
+            session.take(dropped: [url])
+            return
+        }
         do {
             state = .ready(EmulatorSession(profile: try DeviceProfile.load(from: url)))
         } catch {
@@ -94,7 +105,10 @@ struct DeviceScreenView: View {
     var body: some View {
         let d = session.rotation.displaySize(session.screenSize)
         ZStack {
+            // The whole window, under the hidden title bar too: its safe area would push a fixed-size screen down and
+            // cut off its bottom rows.
             MacScreenRepresentable(session: session)
+                .ignoresSafeArea()
             StatusOverlay(session: session, actions: actions)
             if dropping {
                 Label("Drop a folder or archive to mount it, or a program to run it", systemImage: "externaldrive.badge.plus")
@@ -125,7 +139,14 @@ struct DeviceScreenView: View {
         .background(WindowAccessor { actions.window = $0 })
         .onAppear { session.boot() }
         .onDisappear { session.powerOff() }
-        .onChange(of: session.rotation) { actions.zoom(to: actions.currentZoom(session), session: session) }
+        // Keeps the zoom the window had before the turn (measured against the screen as it was).
+        .onChange(of: session.rotation) { old, _ in
+            actions.zoom(to: session.settings.zoom.scale ?? actions.currentZoom(session, rotation: old), session: session)
+        }
+        // At a fixed size the window grows by the inspector instead of covering the screen with it.
+        .onChange(of: actions.showInspector) {
+            if let scale = session.settings.zoom.scale { actions.zoom(to: scale, session: session) }
+        }
     }
 }
 
@@ -153,8 +174,8 @@ struct WindowAccessor: NSViewRepresentable {
 
 extension DeviceActions {
     /// The current zoom: window content width over the CE screen's.
-    func currentZoom(_ session: EmulatorSession) -> CGFloat {
-        let d = session.rotation.displaySize(session.screenSize)
+    func currentZoom(_ session: EmulatorSession, rotation: ScreenRotation? = nil) -> CGFloat {
+        let d = (rotation ?? session.rotation).displaySize(session.screenSize)
         guard let window, d.width > 0 else { return HostConstants.initialZoom }
         let inspector = showInspector ? HostConstants.inspectorWidth : 0
         return max(1, ((window.contentLayoutRect.width - inspector) / d.width).rounded())

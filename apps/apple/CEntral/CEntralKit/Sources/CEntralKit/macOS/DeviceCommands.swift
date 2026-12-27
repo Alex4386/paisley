@@ -83,8 +83,9 @@ public struct DeviceCommands: Commands {
             Button("Export Current…") { actions?.savingProfile = .export }
                 .disabled(session == nil)
         }
-        CommandGroup(before: .windowSize) {
-            Picker("Zoom", selection: Binding(get: { session?.settings.zoom ?? .fit }, set: { zoom in
+        // The View menu, as the README describes (the window menu has the system's own Zoom).
+        CommandGroup(after: .toolbar) {
+            Picker("Screen Size", selection: Binding(get: { session?.settings.zoom ?? .fit }, set: { zoom in
                 guard let session else { return }
                 session.settings.zoom = zoom
                 if let scale = zoom.scale { actions?.zoom(to: scale, session: session) }

@@ -125,6 +125,20 @@ pub unsafe extern "C" fn wce_emu_next_wake(emu: *mut WceEmu) -> f64 {
 /// # Safety
 /// `emu` valid or NULL.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn wce_emu_insn_count(emu: *mut WceEmu) -> f64 {
+    unsafe { with_emu(emu, -1.0, ops::insn_count) }
+}
+
+/// # Safety
+/// `emu` valid or NULL.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wce_emu_api_calls(emu: *mut WceEmu) -> f64 {
+    unsafe { with_emu(emu, -1.0, ops::api_calls) }
+}
+
+/// # Safety
+/// `emu` valid or NULL.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn wce_emu_pointer(emu: *mut WceEmu, action: i32, x: i32, y: i32) {
     unsafe { with_emu(emu, (), |e| ops::pointer(e, action, x, y)) }
 }

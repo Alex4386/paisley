@@ -21,6 +21,8 @@ final class EmulatorHost {
     private let frameLock = NSLock()
     private var pendingFrame: CGImage?
     private var frameScheduled = false
+    /// Frames presented since the last statistics report (emulator thread).
+    var presentedFrames = 0
 
     init(store: KeyValueStore, logs: LogBuffer) {
         self.store = store
@@ -55,6 +57,7 @@ final class EmulatorHost {
                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
                                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         else { return }
+        presentedFrames += 1
         frameLock.lock()
         pendingFrame = image
         let schedule = !frameScheduled
@@ -74,6 +77,11 @@ final class EmulatorHost {
 
     func emit(json: Data) {
         guard let obj = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any] else { return }
-        DispatchQueue.main.async { [weak self] in self?.onEvent?(obj) }
+        post(obj)
+    }
+
+    /// Hands an event to the main thread.
+    func post(_ event: [String: Any]) {
+        DispatchQueue.main.async { [weak self] in self?.onEvent?(event) }
     }
 }

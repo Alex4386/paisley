@@ -60,7 +60,7 @@ struct DeviceSettings: Codable, Equatable {
     var hostDllsText = "[]"
     var patchesText = "[]"
     var traceApi = false
-    var zoom: Zoom = .fit
+    var zoom: Zoom = HostConstants.defaultZoom
     var gpsMode: GpsMode = .device
     /// The simulator's position, and its route (one "lat, lon" per line).
     var fixedLat = HostConstants.defaultFixedPosition.lat

@@ -154,6 +154,16 @@ pub fn list(emu: &mut Emu, ce_path: &[u8], out: &mut [u8]) -> i32 {
     }
 }
 
+/// Guest instructions executed so far (as f64, exact up to 2^53), for the host's MIPS meter.
+pub fn insn_count(emu: &mut Emu) -> f64 {
+    emu.core.insn_count() as f64
+}
+
+/// API calls (thunk traps) made so far, for the host's statistics.
+pub fn api_calls(emu: &mut Emu) -> f64 {
+    wince_hle::kernel::api_call_count(emu) as f64
+}
+
 pub fn next_wake(emu: &mut Emu) -> f64 {
     let t = emu.next_wake_ms();
     if t.is_nan() { f64::INFINITY } else { t }

@@ -282,6 +282,8 @@ fn capi_new_and_free() {
         assert_eq!(wce_emu_list(null_mut(), null(), null_mut(), 0), -1);
         assert_eq!(wce_emu_run(null_mut(), null(), null()), 0);
         assert_eq!(wce_emu_next_wake(null_mut()), f64::INFINITY);
+        assert_eq!(wce_emu_insn_count(null_mut()), -1.0);
+        assert_eq!(wce_emu_api_calls(null_mut()), -1.0);
         wce_emu_pointer(null_mut(), 0, 1, 2);
         wce_emu_key(null_mut(), 1, 0x41, 0);
         wce_emu_push_gps(null_mut(), null(), 0);

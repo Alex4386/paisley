@@ -154,7 +154,12 @@ final class WinceEmulator {
         if wce_emu_run(emu, launch.exe, launch.args) == 0 {
             return "Cannot start \(launch.exe). See the log for the reason."
         }
+        var meter = StatsMeter(at: host.nowMs(), insns: wce_emu_insn_count(emu), apiCalls: wce_emu_api_calls(emu))
         while true {
+            if let stats = meter.report(at: host.nowMs(), insns: wce_emu_insn_count(emu), apiCalls: wce_emu_api_calls(emu),
+                                        frames: &host.presentedFrames) {
+                host.post(stats)
+            }
             cond.lock()
             let inputs = queue
             queue.removeAll()
@@ -177,5 +182,37 @@ final class WinceEmulator {
                 cond.unlock()
             }
         }
+    }
+}
+
+/// Statistics of a running process, reported once per HostConstants.statsIntervalMs as the {"type":"stats"} event
+/// (the emulator only counts; rates are the host's, as in the browser shell).
+struct StatsMeter {
+    private var since: Double
+    private var insns: Double
+    private var apiCalls: Double
+
+    init(at now: Double, insns: Double, apiCalls: Double) {
+        since = now
+        self.insns = insns
+        self.apiCalls = apiCalls
+    }
+
+    /// The event once an interval has passed (and resets `frames`, the frames presented in it), else nil.
+    mutating func report(at now: Double, insns: Double, apiCalls: Double, frames: inout Int) -> [String: Any]? {
+        let elapsed = now - since
+        guard elapsed >= HostConstants.statsIntervalMs else { return nil }
+        let seconds = elapsed / 1000
+        let event: [String: Any] = [
+            "type": "stats",
+            "mips": max(insns - self.insns, 0) / seconds / 1_000_000,
+            "frames": Int((Double(frames) / seconds).rounded()),
+            "apiCalls": Int((max(apiCalls - self.apiCalls, 0) / seconds).rounded()),
+        ]
+        since = now
+        self.insns = insns
+        self.apiCalls = apiCalls
+        frames = 0
+        return event
     }
 }

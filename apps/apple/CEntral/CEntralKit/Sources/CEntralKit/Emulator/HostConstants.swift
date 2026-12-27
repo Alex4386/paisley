@@ -10,6 +10,15 @@ enum HostConstants {
     static let maxIdleSleepMs: Double = 50
     /// The emulator nests guest callbacks on the host stack (kernel::call_guest), so give its thread room.
     static let emulatorStackBytes = 16 << 20
+    /// How often the run loop reports statistics (MIPS, frames, API calls per second), as the browser shell does.
+    static let statsIntervalMs: Double = 1000
+    /// How the screen is scaled until the user picks a size: whole multiples on the Mac (sharp pixels in a window that
+    /// is sized to them); on iOS as large as fits, as a whole multiple of a phone's landscape height is often just 1.
+    #if os(iOS)
+    static let defaultZoom = DeviceSettings.Zoom.fill
+    #else
+    static let defaultZoom = DeviceSettings.Zoom.fit
+    #endif
 
     /// fs_stat output: u32 is_dir, u32 attributes, f64 size, f64 ctime, f64 mtime, f64 atime (wince.h WceStat).
     static let statBytes = 40
@@ -41,6 +50,8 @@ enum HostConstants {
     static let profileScriptExtensions: Set<String> = ["js", "mjs"]
     /// Folder of the profile library on macOS (in Application Support/CEntral).
     static let profileLibraryFolder = "Profiles"
+    /// The folder iOS puts files opened with "Copy to" into, in Documents (not a device).
+    static let documentsInboxFolder = "Inbox"
     /// Ends the name of an exported profile file, before its extension ("<name>.wince-profile.json").
     static let profileNameSuffix = ".wince-profile"
     /// Profiles larger than this are not downloaded.

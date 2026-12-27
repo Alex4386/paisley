@@ -22,16 +22,15 @@ struct RunningView: View {
                 Color.black.ignoresSafeArea()
                 if wide {
                     HStack(spacing: 0) {
-                        ScreenViewRepresentable(session: session)
+                        screen
                         controls(vertical: true)
                     }
                 } else {
                     VStack(spacing: 0) {
-                        ScreenViewRepresentable(session: session)
+                        screen
                         controls(vertical: false)
                     }
                 }
-                StatusOverlay(session: session, actions: actions)
             }
         }
         .inspector(isPresented: $actions.showInspector) {
@@ -57,6 +56,12 @@ struct RunningView: View {
         .onChange(of: session.screenSize) { applyOrientation() }
     }
 
+    /// The CE screen with the status over it (only over it: the controls beside it stay usable).
+    private var screen: some View {
+        ScreenViewRepresentable(session: session)
+            .overlay { StatusOverlay(session: session, actions: actions) }
+    }
+
     private func applyOrientation() {
         if landscape {
             OrientationDelegate.lock(.landscape, preferred: .landscapeRight)
@@ -70,12 +75,14 @@ struct RunningView: View {
         onClose()
     }
 
-    /// System buttons beside the screen: close, rotate, and a menu with the rest (the macOS menu bar's commands).
+    /// System buttons beside the screen: close, rotate, the panels (the inspector, with its own tabs), and a menu with
+    /// the rest of the macOS menu bar's commands, short enough to fit beside a landscape screen.
     @ViewBuilder
     private func controls(vertical: Bool) -> some View {
         let buttons = Group {
             Button("Close", systemImage: "xmark", action: close)
             Button("Rotate Right", systemImage: "rotate.right") { session.rotation = session.rotation.rotatedRight }
+            Button("Panels", systemImage: "sidebar.right") { actions.showInspector.toggle() }
             Menu {
                 deviceMenu
             } label: {
@@ -116,16 +123,13 @@ struct RunningView: View {
             } label: {
                 Label("GPS", systemImage: "location")
             }
+            .pickerStyle(.menu)
             Picker(selection: $session.settings.zoom) {
                 ForEach(DeviceSettings.Zoom.allCases) { Text($0.label).tag($0) }
             } label: {
                 Label("Zoom", systemImage: "plus.magnifyingglass")
             }
-        }
-        Section {
-            ForEach(DeviceActions.InspectorTab.allCases) { tab in
-                Button(tab.rawValue, systemImage: tab.symbol) { actions.show(tab) }
-            }
+            .pickerStyle(.menu)
         }
     }
 }

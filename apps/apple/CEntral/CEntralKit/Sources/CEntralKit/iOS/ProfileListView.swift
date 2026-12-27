@@ -37,7 +37,21 @@ public struct ProfileListView: View {
                     Text("Devices")
                 } footer: {
                     if library.profiles.isEmpty {
-                        Text("Import a device folder or archive (zip, 7z, tar) with \(HostConstants.profileFileName) at its root, or copy folders into CEntral with the Files app. The default device needs none: mount folders and run programs from it directly.")
+                        Text("Import a device folder or archive (zip, 7z, tar) with \(HostConstants.profileFileName) at its root, or copy folders into CEntral with the Files app. A folder without a profile, such as a program's package, opens on the default device where it is, without a copy.")
+                    }
+                }
+                if !library.plainFolders.isEmpty {
+                    Section {
+                        ForEach(library.plainFolders, id: \.self) { folder in
+                            Button { open(folder) } label: {
+                                Label(folder.lastPathComponent, systemImage: "folder")
+                                    .foregroundStyle(.primary)
+                            }
+                        }
+                    } header: {
+                        Text("Folders")
+                    } footer: {
+                        Text("Folders without \(HostConstants.profileFileName) open on the default device, at \(HostConstants.defaultMountPath).")
                     }
                 }
                 if !library.broken.isEmpty {
@@ -61,12 +75,12 @@ public struct ProfileListView: View {
             .refreshable { library.reload() }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder] + ArchiveStore.contentTypes) { result in
-            if case let .success(url) = result { library.importFolder(url) }
+            if case let .success(url) = result { open(url) }
         }
         .onOpenURL { url in
             // Device folders and archives; a bare profile file has no device files to import with it.
             let profileFile = HostConstants.profileScriptExtensions.union(["json"]).contains(url.pathExtension.lowercased())
-            if url.isFileURL && !profileFile { library.importFolder(url) }
+            if url.isFileURL && !profileFile { open(url) }
         }
         .alert("Import", isPresented: Binding(get: { library.importError != nil }, set: { if !$0 { library.importError = nil } })) {
             Button("OK", role: .cancel) {}
@@ -86,6 +100,22 @@ public struct ProfileListView: View {
         }
         .onAppear { library.reload() }
         .onChange(of: scenePhase) { if scenePhase == .active { library.reload() } }
+    }
+
+    /// A picked or opened item: a device folder or archive is imported into the library; a plain folder (a program's
+    /// package, no profile) is not copied, which for a map package of several GB would double it: the default device
+    /// mounts it where it is, at \Storage Card, through a bookmark, and boots.
+    private func open(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        let plain = !ArchiveStore.isArchive(url) && DeviceProfile.profileFile(in: url) == nil
+        if scoped { url.stopAccessingSecurityScopedResource() }
+        guard plain else {
+            library.importFolder(url)
+            return
+        }
+        let session = EmulatorSession(profile: DeviceProfile.defaultDevice())
+        session.mount(url, at: HostConstants.defaultMountPath)
+        running = session
     }
 
     private func row(_ p: DeviceProfile) -> some View {

@@ -71,7 +71,7 @@ struct NoProgramView: View {
             if let waiting {
                 Text("\(session.profile.name) needs a folder or archive at \(waiting)." + (session.profile.autorun == nil ? "" : " Its program starts then."))
             } else {
-                Text("Run a program, or mount a folder or archive first. You can also drop one here.")
+                Text(Self.hint)
             }
         } actions: {
             // One below the other beside an open inspector.
@@ -81,6 +81,12 @@ struct NoProgramView: View {
             }
         }
     }
+
+    #if os(macOS)
+    private static let hint = "Run a program, or mount a folder or archive first. You can also drop one here."
+    #else
+    private static let hint = "Run a program, or mount a folder or archive first."
+    #endif
 
     /// The profile's mount point to fill first: its program's, else any empty one of a profile.
     private var waiting: String? {

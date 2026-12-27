@@ -16,6 +16,9 @@ final class ProfileLibrary: ObservableObject {
 
     @Published private(set) var profiles: [DeviceProfile] = []
     @Published private(set) var broken: [Broken] = []
+    /// Folders in the library without a profile (e.g. a program's package copied in with the Files app). They open on
+    /// the default device, mounted where they are.
+    @Published private(set) var plainFolders: [URL] = []
     @Published private(set) var importing: String?
     @Published var importError: String?
 
@@ -40,8 +43,12 @@ final class ProfileLibrary: ObservableObject {
                                                  options: [.skipsHiddenFiles])) ?? []
         var ok: [DeviceProfile] = []
         var bad: [Broken] = []
+        var plain: [URL] = []
         for url in items where (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
-            guard DeviceProfile.profileFile(in: url) != nil else { continue }
+            guard DeviceProfile.profileFile(in: url) != nil else {
+                if url.lastPathComponent != HostConstants.documentsInboxFolder { plain.append(url) }
+                continue
+            }
             do {
                 ok.append(try DeviceProfile.load(from: url))
             } catch {
@@ -50,6 +57,7 @@ final class ProfileLibrary: ObservableObject {
         }
         profiles = ok.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         broken = bad
+        plainFolders = plain.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 
     /// Copies a picked device folder into Documents, or extracts a device archive there (in the background), and
