@@ -2,24 +2,24 @@
 import CEntralKit
 import SwiftUI
 
-/// macOS entry point: one window per device, opened on the default device (no profile needed). The windows use the
-/// system title bar hidden into the content, as QuickTime Player's do; the menu bar carries the device commands.
+/// macOS entry point: the device library (as UTM's main window), and one window per running device. Device windows
+/// use the system title bar hidden into the content, as QuickTime Player's do; the menu bar carries the device commands.
 @main
 struct CEntralApp: App {
     @NSApplicationDelegateAdaptor(CEntralAppDelegate.self) private var delegate
 
     var body: some Scene {
+        // First, so it is the window the app opens with.
+        Window("CEntral", id: ProfileWindows.library) { LibraryWindow() }
+            .defaultSize(width: 860, height: 560)
+            .commands { DeviceCommands() }
+
         WindowGroup("Device", for: DeviceRef.self) { $ref in
-            // A window can be made with the default device before it gets its own (seen when windows are restored).
-            DeviceWindow(ref: ref).id(ref)
-        } defaultValue: {
-            .defaultDevice
+            DeviceWindow(ref: ref ?? .defaultDevice).id(ref)
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
-        .commands { DeviceCommands() }
 
-        Window("Profiles", id: ProfileWindows.library) { ProfilesWindow() }
         Window("Import Profile", id: ProfileWindows.importText) { ImportProfileWindow() }
             .windowResizability(.contentMinSize)
     }

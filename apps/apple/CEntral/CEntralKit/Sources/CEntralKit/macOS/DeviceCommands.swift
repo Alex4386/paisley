@@ -14,11 +14,13 @@ public struct DeviceCommands: Commands {
     public init() {}
 
     public var body: some Commands {
-        let _ = DeviceOpenRequests.shared.attach { openWindow(value: $0) }
+        let _ = DeviceOpenRequests.shared.attach(device: { openWindow(value: $0) }, library: { openWindow(id: ProfileWindows.library) })
         CommandGroup(replacing: .newItem) {
+            Button("Device Library") { openWindow(id: ProfileWindows.library) }
+                .keyboardShortcut("0")
             Button("New Default Device") { openWindow(value: DeviceRef.defaultDevice) }
                 .keyboardShortcut("n")
-            Button("Open Device…") { DeviceOpenPanel.run().forEach { openWindow(value: $0) } }
+            Button("Open Device…") { DeviceOpenRequests.shared.open(DeviceOpenPanel.run()) }
                 .keyboardShortcut("o")
             Menu("Open Recent") {
                 ForEach(recents.paths, id: \.self) { path in
@@ -75,8 +77,6 @@ public struct DeviceCommands: Commands {
             Button("Save Current As…") { actions?.savingProfile = .save }
                 .keyboardShortcut("s")
                 .disabled(session == nil)
-            Button("Manage Profiles…") { openWindow(id: ProfileWindows.library) }
-                .keyboardShortcut("p", modifiers: [.command, .shift])
             Divider()
             Button("Import from File…") { ProfileFiles.importFromFile(openWindow) }
             Button("Import from Text or Link…") { openWindow(id: ProfileWindows.importText) }
@@ -152,16 +152,16 @@ struct DeviceMenuItems: View {
 
 /// File > Open Device…: the system open panel.
 enum DeviceOpenPanel {
-    static func run() -> [DeviceRef] {
+    static func run() -> [URL] {
         let panel = NSOpenPanel()
         panel.title = "Open Device"
-        panel.message = "Choose a device folder or archive (with \(HostConstants.profileFileName) at its root), a profile file or a profile script."
+        panel.message = "Choose a device folder or archive (with \(HostConstants.profileFileName) at its root), a profile file or a profile script, or a program's folder to make a device from."
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = [.folder, .json, .javaScript] + ArchiveStore.contentTypes
         guard panel.runModal() == .OK else { return [] }
-        return panel.urls.map { .path($0.path) }
+        return panel.urls
     }
 }
 
@@ -183,20 +183,33 @@ final class RecentDevices: ObservableObject {
 }
 
 /// Devices to open that arrive outside SwiftUI (the Finder, the command line). The menu bar opens them, as there may be
-/// no window: an app started by opening a document does not show its default one. Main thread.
-public final class DeviceOpenRequests {
+/// no window: an app started by opening a document does not show its default one. A folder without a profile (a
+/// program's package) is not a device yet: the library offers to make one from it (New Device). Main thread.
+public final class DeviceOpenRequests: ObservableObject {
     public static let shared = DeviceOpenRequests()
+    /// A plain folder waiting for the library's New Device sheet.
+    @Published var newDeviceFolder: URL?
     private var pending: [DeviceRef] = []
     private var opener: ((DeviceRef) -> Void)?
+    private var libraryOpener: (() -> Void)?
 
     public func open(_ urls: [URL]) {
-        pending += urls.map { .path($0.path) }
+        for url in urls {
+            var isDir: ObjCBool = false
+            FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+            if isDir.boolValue && DeviceProfile.profileFile(in: url) == nil {
+                newDeviceFolder = url
+            } else {
+                pending.append(.path(url.path))
+            }
+        }
         DispatchQueue.main.async { self.drain() }
     }
 
-    /// Gives the way to open a window, which only SwiftUI has.
-    func attach(_ opener: @escaping (DeviceRef) -> Void) {
-        self.opener = opener
+    /// Gives the ways to open windows, which only SwiftUI has.
+    func attach(device: @escaping (DeviceRef) -> Void, library: @escaping () -> Void) {
+        opener = device
+        libraryOpener = library
         DispatchQueue.main.async { self.drain() }
     }
 
@@ -205,6 +218,7 @@ public final class DeviceOpenRequests {
         let refs = pending
         pending = []
         refs.forEach(opener)
+        if newDeviceFolder != nil { libraryOpener?() }
     }
 }
 

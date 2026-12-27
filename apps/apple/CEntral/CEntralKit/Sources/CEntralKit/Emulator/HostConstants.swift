@@ -12,6 +12,8 @@ enum HostConstants {
     static let emulatorStackBytes = 16 << 20
     /// How often the run loop reports statistics (MIPS, frames, API calls per second), as the browser shell does.
     static let statsIntervalMs: Double = 1000
+    /// While a program runs, its screen is kept for the library every this many statistics reports (seconds).
+    static let screenshotEveryStats = 15
     /// How the screen is scaled until the user picks a size: whole multiples on the Mac (sharp pixels in a window that
     /// is sized to them); on iOS as large as fits, as a whole multiple of a phone's landscape height is often just 1.
     #if os(iOS)
@@ -52,6 +54,16 @@ enum HostConstants {
     static let profileLibraryFolder = "Profiles"
     /// The folder iOS puts files opened with "Copy to" into, in Documents (not a device).
     static let documentsInboxFolder = "Inbox"
+    /// Last screens of the devices, for the library (in Application Support/CEntral).
+    static let screenshotsFolder = "Screenshots"
+    /// Widest the library's device page gets (its preview and facts).
+    static let libraryDetailMaxWidth: CGFloat = 640
+    /// Tallest the device page's last-screen preview gets, so what the device is made of stays in view.
+    static let libraryPreviewMaxHeight: CGFloat = 320
+    /// UserDefaults key of the device chosen in the library.
+    static let librarySelectionKey = "library.selection"
+    /// Size of a device's screen in the library's sidebar.
+    static let libraryThumbnailWidth: CGFloat = 48
     /// Ends the name of an exported profile file, before its extension ("<name>.wince-profile.json").
     static let profileNameSuffix = ".wince-profile"
     /// Profiles larger than this are not downloaded.

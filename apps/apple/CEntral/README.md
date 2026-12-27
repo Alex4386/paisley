@@ -10,19 +10,27 @@ gets from the web platform: a WebAssembly runtime for plugins and archive extrac
   on a mount yet), and Storage > Mount Folder or Archive… mounts a folder, zip, 7z or tar at the first empty mount
   point. Empty mount points never stop a device from starting; a profile's program starts once its mount is filled. When
   a folder or archive mounted on the default device has a profile in it, CEntral offers to open it as a device (macOS).
-- **macOS**: one SwiftUI window per device, with the system title bar hidden into the content (the system window
+- **The device library** is the main screen, as in UTM: the saved devices with their last screens (taken while a
+  device runs and when it stops), the chosen one's page with a large start button and what it is made of, and + to make
+  a new device. New Device takes a program's folder (used where it is, through a bookmark: nothing is copied, so
+  multi-gigabyte map packages are fine), lists its `.exe` files to choose the one to start, and asks for a name and a
+  screen size (a preset, or any width × height: programs made for one device often expect its exact screen). Edit
+  (on the device's page, or the device's context menu) changes the same things later; the device keeps its registry
+  and settings. Opening a folder without a profile (from the Finder, or under Folders on iOS) opens New Device for it.
+- **macOS**: the library window (File > Device Library ⌘0) and one SwiftUI window per device, with the system title bar hidden into the content (the system window
   buttons stay). The menu bar carries the commands: File (New Default Device ⌘N, Open Device… ⌘O, Open Recent),
   Storage (mount, mount from URL, eject), Run (Run Program… ⇧⌘O, Run Command…, Stop ⌘., Restart Device, GPS),
-  Profile (Open, Save Current As… ⌘S, Manage Profiles… ⇧⌘P, Import from File…, Import from Text or Link…, Export
-  Current…), View (Actual/Double/Triple Size ⌘1–3, Rotate Left/Right ⌘L/⌘R, Float on Top) and Debug (Trace Every API Call, the
+  Profile (Open, Save Current As… ⌘S, Import from File…, Import from Text or Link…, Export
+  Current…), View (Screen Size: Actual/Double/Triple ⌘1–3, Rotate Left/Right ⌘L/⌘R, Float on Top; a device window opens at a whole zoom
+  and keeps it when the screen turns) and Debug (Trace Every API Call, the
   inspector's panels, Copy Crash Report). The inspector (⌃⌘I) has the browser shell's panels: Files (mounts and the
   device's file system; double-click or Return opens a folder or runs an `.exe`, with Shift it asks for arguments, and
   Delete goes up), Log, GPS, Stats (MIPS, frames/s, API calls, the last
   crash's registers and backtrace) and Settings (screen size, API tracing). ⌘-drag on the screen moves the window. Dropping a
   folder or archive on a device window mounts it, and dropping an `.exe` runs it.
-- **iOS**: import device folders or archives (or copy folders into the app's folder with the Files app), then tap one
-  to boot it full screen. Landscape devices turn to landscape-right. Beside the screen: close, rotate, and a menu with
-  the same commands and panels as on macOS.
+- **iOS**: import device folders or archives (or copy folders into the app's folder with the Files app), choose a device,
+  then start it full screen. Landscape devices turn to landscape-right. Beside the screen: close, rotate, the panels, and a menu with
+  the same commands as on macOS.
 
 Code layout: `CEntral/` holds only the two app entry points; everything else is the `CEntralKit` Swift package
 (`CEntralKit/`), whose `WinceFFI` module exposes `wince.h` and `central.h`.

@@ -113,6 +113,8 @@ final class EmulatorSession: ObservableObject, Identifiable {
     private var autorunArmed = false
     /// The running program reported its crash already (a "crash" event comes before its "crashed" state).
     private var crashReported = false
+    /// Statistics reports since the screenshot was last saved.
+    private var statsSinceScreenshot = 0
     /// Host folders of the mounts, ready for the next program.
     var prepared: [WinceEmulator.Mount] = []
 
@@ -169,6 +171,7 @@ final class EmulatorSession: ObservableObject, Identifiable {
 
     /// Turns the device off (its window closed): the program and the GPS source end.
     func powerOff() {
+        saveScreenshot()
         shutdown()
         gps.setMode(.off)
     }
@@ -373,6 +376,9 @@ final class EmulatorSession: ObservableObject, Identifiable {
             stats.mips = (e["mips"] as? NSNumber)?.doubleValue ?? 0
             stats.fps = (e["frames"] as? NSNumber)?.intValue ?? 0
             stats.apiCalls = (e["apiCalls"] as? NSNumber)?.intValue ?? 0
+            // The library shows the last screen; refresh it now and then too, as quitting the app may skip powerOff.
+            statsSinceScreenshot += 1
+            if statsSinceScreenshot >= HostConstants.screenshotEveryStats { saveScreenshot() }
         default:
             break
         }
@@ -385,6 +391,12 @@ final class EmulatorSession: ObservableObject, Identifiable {
         stats.startedAt = nil
         phase = .ready
         problem = Problem(title: "\(program) crashed", message: Self.sentence(reason), hasCrashReport: lastCrash != nil)
+    }
+
+    /// Keeps the last frame as the device's picture in the library.
+    func saveScreenshot() {
+        statsSinceScreenshot = 0
+        if let lastFrame { DeviceScreenshots.shared.save(lastFrame, for: profile) }
     }
 
     /// "\\Storage Card\\App.exe" → "App.exe".
@@ -402,6 +414,7 @@ final class EmulatorSession: ObservableObject, Identifiable {
     }
 
     private func finished(_ failure: String?) {
+        saveScreenshot()
         emulator = nil
         host = nil
         gps.setProgramRuns(false)

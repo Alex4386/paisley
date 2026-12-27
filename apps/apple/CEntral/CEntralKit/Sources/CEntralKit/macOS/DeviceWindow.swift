@@ -136,7 +136,11 @@ struct DeviceScreenView: View {
         .deviceActions(session: session, actions: actions)
         .focusedSceneObject(session)
         .focusedSceneObject(actions)
-        .background(WindowAccessor { actions.window = $0 })
+        .background(WindowAccessor {
+            actions.window = $0
+            // A frame restored from another device (or a turned screen) has the wrong shape: snap it to a whole zoom.
+            actions.zoom(to: session.settings.zoom.scale ?? actions.currentZoom(session), session: session)
+        })
         .onAppear { session.boot() }
         .onDisappear { session.powerOff() }
         // Keeps the zoom the window had before the turn (measured against the screen as it was).

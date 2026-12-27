@@ -119,6 +119,9 @@ final class ProfileLibrary: ObservableObject {
         let folder = profile.folderURL.standardizedFileURL
         guard folder.deletingLastPathComponent().path == Self.root.standardizedFileURL.path else { return }
         try? FileManager.default.removeItem(at: folder)
+        DeviceScreenshots.shared.remove(for: profile)
+        MountChoices.forgetAll(for: profile)
+        DeviceSettings.forget(for: profile)
         reload()
     }
 
@@ -201,7 +204,7 @@ final class ProfileLibrary: ObservableObject {
     }
 
     /// Changes a saved profile's document. Its folder stays, as the device's registry and settings belong to it.
-    private func update(_ profile: DeviceProfile, _ change: (inout [String: Any]) -> Void) throws {
+    func update(_ profile: DeviceProfile, _ change: (inout [String: Any]) -> Void) throws {
         guard contains(profile) else { return }
         try write(Self.document(of: profile, change), to: profile.folderURL, script: false)
         reload()
