@@ -144,6 +144,9 @@ fn run(o: cli::Options) -> i32 {
     }
     let Some(exe) = &exe else { return 0 };
     eprintln!("[info] runner: run {exe}{}{args}", if args.is_empty() { "" } else { " " });
+    if let Some(every) = o.profile_pc {
+        wince_hle::kernel::profile::start(&mut emu, every);
+    }
     if let Err(e) = emu.run_exe(exe, &args) {
         eprintln!("wince-run: cannot start {exe}: {e}");
         return 1;
@@ -204,6 +207,9 @@ fn run(o: cli::Options) -> i32 {
     let run_secs = (elapsed_ms() - run_start_ms) / 1000.0;
     let insns = insn_count(&emu);
     let still_running = reason != "process ended";
+    if o.profile_pc.is_some() {
+        report::print_profile(&wince_hle::kernel::profile::report(&emu));
+    }
     if still_running {
         emu.stop();
     }

@@ -5,6 +5,7 @@ mod apis;
 pub mod constants;
 pub mod exports;
 pub mod modules;
+mod names;
 pub mod pe;
 pub mod resources;
 mod thunks;

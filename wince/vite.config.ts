@@ -9,7 +9,7 @@ const ISOLATION_HEADERS = {
 	'Cross-Origin-Embedder-Policy': 'require-corp',
 };
 
-// The WinCE shell. Root is wince/, separate from the RetroTick app at the repo root.
+// The WinCE shell. Root is wince/.
 export default defineConfig({
 	root: import.meta.dirname,
 	base: './',

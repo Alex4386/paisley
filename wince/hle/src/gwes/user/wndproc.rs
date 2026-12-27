@@ -109,14 +109,15 @@ pub fn call_proc(emu: &mut Emu, p: Proc, hwnd: u32, msg: u32, wp: u32, lp: u32) 
 }
 
 /// Calls a procedure on behalf of a guest API call (DispatchMessageW, SendMessageW, CallWindowProcW): guest code is
-/// tail-called so it runs with no HLE frame beneath it (it may run modal loops, block or switch threads), everything
-/// else is called synchronously.
+/// tail-called so it runs with no HLE frame beneath it (it may run modal loops, block or switch threads), and so are
+/// the built-in MFC's procedures (AfxWndProc calls back into the application the same way); everything else is
+/// called synchronously.
 pub fn call_proc_for(emu: &mut Emu, c: &ApiCall, p: Proc, hwnd: u32, msg: u32, wp: u32, lp: u32) -> ApiResult {
     if let Proc::Guest(addr) = p
         && addr != 0
         && !emu.user.headless
         && kernel::is_direct_trap(emu, c)
-        && loader::api_for_thunk(emu, addr).is_none()
+        && loader::api_for_thunk(emu, addr).is_none_or(|d| crate::api::BUILTIN_DLLS.contains(&d.dll))
     {
         return kernel::tail_call(emu, addr, &[hwnd, msg, wp, lp]);
     }

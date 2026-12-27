@@ -3,7 +3,8 @@
 use super::constants::*;
 use super::exports::{ExportTarget, Exports, ImportDll, ImportRef, parse_exports, parse_imports, split_forwarder};
 use super::{ModuleInfo, ProcName, pe, thunks, vm};
-use crate::api::{self, HLE_DLLS};
+use crate::api;
+pub use super::names::*;
 use crate::emu::Emu;
 use crate::platform::LogLevel;
 use crate::{fs, kernel};
@@ -46,55 +47,6 @@ impl LoadErr {
 #[derive(Default)]
 pub struct LoadCtx {
     pub order: Vec<u32>,
-}
-
-pub fn file_name(path: &str) -> &str {
-    path.rsplit(['\\', '/']).next().unwrap_or(path)
-}
-
-/// The directory part of a CE path ("" for files in the root).
-pub fn dir_of(path: &str) -> &str {
-    path.rfind(['\\', '/']).map_or("", |i| &path[..i])
-}
-
-/// Appends ".dll" when the file name has no extension (LoadLibrary's default extension). A trailing '.' means
-/// "no extension" and is dropped instead.
-pub fn with_dll_ext(name: &str) -> String {
-    if let Some(stem) = name.strip_suffix('.') {
-        return stem.to_string();
-    }
-    if file_name(name).contains('.') { name.to_string() } else { format!("{name}.dll") }
-}
-
-/// True if module file name `module` (lower-case, with extension) is what `query` names, with or without ".dll".
-pub fn name_matches(module: &str, query: &str) -> bool {
-    let q = file_name(query).to_lowercase();
-    if let Some(stem) = q.strip_suffix('.') {
-        // "foo." names exactly "foo": the trailing dot suppresses the default ".dll".
-        return module == stem;
-    }
-    module == q || module.strip_suffix(".dll") == Some(q.as_str())
-}
-
-/// The HLE DLL `name` stands for, if any.
-pub fn hle_dll(name: &str) -> Option<&'static str> {
-    HLE_DLLS.iter().copied().find(|d| name_matches(d, name))
-}
-
-/// The host DLL (Config::host_dlls) `name` stands for, if any. Only a bare name or a path's file name counts.
-pub fn host_dll(emu: &Emu, name: &str) -> Option<&'static str> {
-    let file = file_name(&name.replace('/', "\\")).to_string();
-    emu.loader.host_dlls.iter().copied().find(|d| name_matches(d, &file))
-}
-
-/// Fake HMODULE of an HLE or host DLL: built-in ones first, then Config::host_dlls in order.
-fn pseudo_handle(emu: &Emu, dll: &str) -> Option<u32> {
-    let i = HLE_DLLS.iter().position(|d| *d == dll).or_else(|| emu.loader.host_dlls.iter().position(|d| *d == dll).map(|j| HLE_DLLS.len() + j))?;
-    Some(HLE_HANDLE_BASE + i as u32 * HLE_HANDLE_STRIDE)
-}
-
-pub fn hle_handle(dll: &str) -> Option<u32> {
-    HLE_DLLS.iter().position(|d| *d == dll).map(|i| HLE_HANDLE_BASE + i as u32 * HLE_HANDLE_STRIDE)
 }
 
 fn next_seq(emu: &mut Emu) -> u32 {
@@ -304,6 +256,9 @@ pub fn load_by_name(emu: &mut Emu, name: &str, importer_dir: Option<&str>, ctx: 
     if let Some(dll) = hle_dll(name).filter(|d| *d != GPSAPI_DLL || emu.cfg.gps.api) {
         return Ok(ensure_hle(emu, dll, false));
     }
+    if let Some(dll) = builtin_dll(name).filter(|_| emu.cfg.native_mfc) {
+        return Ok(ensure_hle(emu, dll, false));
+    }
     if let Some(h) = find_loaded(emu, name) {
         let m = emu.loader.modules.get_mut(&h).expect("found");
         if !m.info.is_exe {
@@ -316,8 +271,8 @@ pub fn load_by_name(emu: &mut Emu, name: &str, importer_dir: Option<&str>, ctx: 
         return Ok(h);
     }
     let Some(path) = search(emu, name, importer_dir) else {
-        // Not on disk: a DLL the embedder implements (an OEM DLL of the device), if configured.
-        if let Some(dll) = host_dll(emu, name) {
+        // Not on disk: a DLL the embedder implements (an OEM DLL of the device), if configured, else a built-in one.
+        if let Some(dll) = host_dll(emu, name).or_else(|| builtin_dll(name)) {
             return Ok(ensure_hle(emu, dll, false));
         }
         return Err(LoadErr::new(ERROR_MOD_NOT_FOUND, format!("{name} not found")));
@@ -353,6 +308,9 @@ pub fn resolve_export(emu: &mut Emu, h: u32, what: ProcName, ctx: &mut LoadCtx, 
                 None => format!("#{o}"),
             },
         };
+        if let Some(a) = api::data_export(emu, &dll, &name) {
+            return Some(a);
+        }
         if strict && !hle_exports(emu, &dll, &name) {
             return None;
         }

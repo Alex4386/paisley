@@ -111,6 +111,8 @@ export interface EmulatorConfig {
   patches?: BinaryPatch[];
   /** SystemParametersInfo(SPI_GETOEMINFO): the device's model string, which some programs check. Missing = default. */
   oemInfo?: string;
+  /** Use the built-in MFC (mfcce400.dll, olece400.dll) even when the DLL files exist; else only when missing. */
+  nativeMfc?: boolean;
 }
 
 /**

@@ -42,11 +42,14 @@ pub struct Config {
     pub patches: Vec<crate::patch::BinPatch>,
     /// SystemParametersInfo(SPI_GETOEMINFO): the device's OEM/model string, which some programs check.
     pub oem_info: String,
+    /// Use the built-in MFC (mfcce400.dll, olece400.dll) even when the DLL files exist. Without it the built-in
+    /// ones stand in only for files that are missing.
+    pub native_mfc: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { screen_width: 320, screen_height: 240, registry_seed: Vec::new(), gps: gps::GpsConfig::default(), trace_api: false, host_dlls: Vec::new(), patches: Vec::new(), oem_info: DEFAULT_OEM_INFO.to_string() }
+        Config { screen_width: 320, screen_height: 240, registry_seed: Vec::new(), gps: gps::GpsConfig::default(), trace_api: false, host_dlls: Vec::new(), patches: Vec::new(), oem_info: DEFAULT_OEM_INFO.to_string(), native_mfc: false }
     }
 }
 
@@ -95,6 +98,8 @@ pub struct Emu {
     pub gdi: gwes::gdi::GdiState,
     pub crt: crt::CrtState,
     pub gps: gps::GpsState,
+    /// Built-in MFC (mfcce400.dll / olece400.dll) state.
+    pub mfc: crate::mfc::MfcState,
     /// Runs plugin-form Config::host_dlls exports (None: they fail with ERROR_PROC_NOT_FOUND).
     pub host_dlls: Option<Box<dyn crate::host_dll::HostDlls>>,
 }
@@ -116,6 +121,7 @@ impl Emu {
             gdi: Default::default(),
             crt: Default::default(),
             gps: Default::default(),
+            mfc: Default::default(),
             host_dlls: None,
         };
         emu.loader.host_dlls = host_names;

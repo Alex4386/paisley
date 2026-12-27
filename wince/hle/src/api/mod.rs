@@ -10,16 +10,21 @@ use crate::emu::Emu;
 /// type_info, ...) that the generated table lacks. Use this instead of `ordinals::ordinal_name`.
 pub fn export_name(dll: &str, ordinal: u16) -> Option<&'static str> {
     ordinals::ordinal_name(dll, ordinal).or_else(|| {
-        let (_, t) = ordinals_mangled::MANGLED_ORDINAL_TABLES.iter().find(|(d, _)| d.eq_ignore_ascii_case(dll))?;
+        let (_, t) = mangled_tables().find(|(d, _)| d.eq_ignore_ascii_case(dll))?;
         t.binary_search_by_key(&ordinal, |e| e.0).ok().map(|i| t[i].1)
     })
+}
+
+/// The ordinal tables of C++ DLLs: the libce .def ones and the recovered MFC ones.
+fn mangled_tables() -> impl Iterator<Item = &'static (&'static str, &'static [(u16, &'static str)])> {
+    ordinals_mangled::MANGLED_ORDINAL_TABLES.iter().chain(crate::mfc::ordinals::MFC_ORDINAL_TABLES)
 }
 
 /// True if `name` is a known export of HLE DLL `dll` (lower-case with ".dll") in the ordinal tables.
 pub fn is_known_export(dll: &str, name: &str) -> bool {
     ordinals::ORDINAL_TABLES
         .iter()
-        .chain(ordinals_mangled::MANGLED_ORDINAL_TABLES)
+        .chain(mangled_tables())
         .any(|(d, t)| d.eq_ignore_ascii_case(dll) && t.iter().any(|(_, n)| *n == name))
 }
 use crate::kernel::ThreadId;
@@ -141,6 +146,15 @@ impl ApiTable {
 /// DLLs implemented in HLE: no guest image is loaded for them.
 pub const HLE_DLLS: &[&str] = &["coredll.dll", "commctrl.dll", "ws2.dll", "winsock.dll", "aygshell.dll", "gpsapi.dll"];
 
+/// Redistributable DLLs with a built-in implementation: used when the file is missing, or always with
+/// `Config::native_mfc`. Otherwise the guest image on disk is loaded as usual.
+pub const BUILTIN_DLLS: &[&str] = &["mfcce400.dll", "olece400.dll"];
+
+/// Guest address of a data export (a variable, not a function) of an HLE or built-in DLL, if it has one.
+pub fn data_export(emu: &mut Emu, dll: &str, name: &str) -> Option<u32> {
+    crate::mfc::data_export(emu, dll, name)
+}
+
 /// Registers every module's APIs. Called once by `Emu::new`.
 pub fn register_all(t: &mut ApiTable) {
     crate::loader::register(t);
@@ -150,4 +164,5 @@ pub fn register_all(t: &mut ApiTable) {
     crate::gwes::gdi::register(t);
     crate::crt::register(t);
     crate::gps::register(t);
+    crate::mfc::register(t);
 }

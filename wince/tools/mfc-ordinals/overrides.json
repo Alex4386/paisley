@@ -1,0 +1,77 @@
+{
+  "mfcce400.dll": {
+    "182": [
+      "??0CString@@QAA@XZ",
+      "stores the shared empty-string data pointer in *this; called on temporaries by operator+ and Mid"
+    ],
+    "193": [
+      "??0CTime@@QAA@HHHHHHH@Z",
+      "108-byte body building a tm from seven ints; sorts between the GGH and K overloads"
+    ],
+    "194": [
+      "??0CTime@@QAA@XZ",
+      "empty body (bx lr) between ??0CTime@@QAA@HHHHHHH@Z and ??0CTimeSpan"
+    ],
+    "195": [
+      "??0CTimeSpan@@QAA@XZ",
+      "empty body (bx lr) right before ??0CToolBar"
+    ],
+    "202": [
+      "??0CWinApp@@QAA@PBG@Z",
+      "CWinThread construction, CWinApp vtable, _wcsdup(app name) into +0x78, sets the module state's m_pCurrentWinApp"
+    ],
+    "204": [
+      "??0CWinThread@@QAA@P6AIPAX@Z0@Z",
+      "CCmdTarget ctor + CWinThread vtable + CommonConstruct, stores the two arguments"
+    ],
+    "205": [
+      "??0CWinThread@@QAA@XZ",
+      "CCmdTarget ctor + CWinThread vtable + CommonConstruct"
+    ],
+    "206": [
+      "??0CWnd@@AAA@PAUHWND__@@@Z",
+      "CCmdTarget ctor, CWnd vtable (slot 0 = GetRuntimeClass returning classCWnd), stores r1 at +0x20 (m_hWnd)"
+    ],
+    "207": [
+      "??0CWnd@@QAA@XZ",
+      "CCmdTarget ctor, CWnd vtable, zeroes +0x20..+0x44"
+    ],
+    "700": [
+      "?AfxSocketInit@@YAHPAUWSAData@@@Z",
+      "calls WSAStartup(0x101) into the argument or a local WSADATA"
+    ],
+    "1349": [
+      "?GetLocalTm@CTime@@QBAPAUtm@@PAU2@@Z",
+      "72-byte body right after ?GetCurrentTime@CTime (rva 112ac): localtime of m_time into the argument or a static tm"
+    ],
+    "1445": [
+      "?GetRuntimeClass@CBitmap@@UBAPAUCRuntimeClass@@XZ",
+      "returns &classCBitmap"
+    ],
+    "1478": [
+      "?GetRuntimeClass@CFont@@UBAPAUCRuntimeClass@@XZ",
+      "returns &classCFont"
+    ],
+    "1481": [
+      "?GetRuntimeClass@CGdiObject@@UBAPAUCRuntimeClass@@XZ",
+      "returns &classCGdiObject"
+    ],
+    "1520": [
+      "?GetRuntimeClass@CRgn@@UBAPAUCRuntimeClass@@XZ",
+      "returns &classCRgn"
+    ],
+    "1548": [
+      "?GetRuntimeClass@CWnd@@UBAPAUCRuntimeClass@@XZ",
+      "returns &classCWnd; slot 0 of the CWnd vtable"
+    ],
+    "2453": [
+      "?ShowWindow@CWnd@@QAAHH@Z",
+      "::ShowWindow(m_hWnd, n), or through m_pCtrlSite (+0x40) when set"
+    ],
+    "2598": [
+      "?WriteCount@CArchive@@QAAXK@Z",
+      "writes a WORD count, or 0xFFFF plus a DWORD, through CArchive::Write"
+    ]
+  },
+  "olece400.dll": {}
+}

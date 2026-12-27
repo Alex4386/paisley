@@ -30,6 +30,15 @@ pub struct Summary<'a> {
     pub shared: &'a Shared,
 }
 
+/// `--profile-pc`: share of guest PC samples per module.
+pub fn print_profile(per_module: &[(String, u64)]) {
+    let total: u64 = per_module.iter().map(|(_, n)| n).sum();
+    println!("==== guest PC samples per module ({total}) ====");
+    for (name, n) in per_module {
+        println!("{:>6.2}%  {:>9}  {name}", *n as f64 * 100.0 / total.max(1) as f64, n);
+    }
+}
+
 pub fn print_summary(s: &Summary) {
     let sh = s.shared;
     println!("==== wince-run summary ====");

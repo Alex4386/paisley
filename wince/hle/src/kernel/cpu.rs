@@ -51,7 +51,24 @@ pub fn set_pc_interwork(emu: &mut Emu, addr: u32) {
 }
 
 pub fn run(emu: &mut Emu, n: u32) -> u32 {
-    emu.core.run(n)
+    let Some(every) = emu.kernel.profile.as_ref().map(|p| p.every).filter(|_| n > 0) else { return emu.core.run(n) };
+    // Sampling: run in slices and count the PC after every slice that used its whole budget.
+    let mut left = n;
+    loop {
+        let slice = left.min(every);
+        let exit = emu.core.run(slice);
+        if exit != EXIT_BUDGET {
+            return exit;
+        }
+        let pc = emu.core.reg(15);
+        if let Some(p) = emu.kernel.profile.as_mut() {
+            p.hit(pc);
+        }
+        left -= slice;
+        if left == 0 {
+            return EXIT_BUDGET;
+        }
+    }
 }
 
 pub fn exit_args(emu: &Emu) -> (u32, u32) {

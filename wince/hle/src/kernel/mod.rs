@@ -12,6 +12,7 @@ pub mod mapping;
 mod mapping_api;
 mod misc_api;
 mod device_api;
+pub mod profile;
 mod sched;
 mod sync;
 mod sync_api;
@@ -57,6 +58,8 @@ pub struct KernelState {
     sync: sync::SyncState,
     time: time::TimeState,
     hooks: Hooks,
+    /// Guest PC sampling (`profile::start`), None when off.
+    pub(crate) profile: Option<profile::PcProfile>,
 }
 
 /// Anything a HANDLE refers to. Objects from other modules (fs files, find handles, serial ports) implement it too.
@@ -270,6 +273,11 @@ pub fn exit_process(emu: &mut Emu, code: u32) {
 }
 
 /// Reports a fatal guest error (HostEvent::Crash with registers and a backtrace) and ends the process.
+/// True once the process has ended (exit or crash).
+pub fn exited(emu: &Emu) -> bool {
+    emu.kernel.sched.exited
+}
+
 pub fn crash(emu: &mut Emu, reason: &str) {
     crash::crash(emu, reason)
 }

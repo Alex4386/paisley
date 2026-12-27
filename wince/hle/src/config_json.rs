@@ -27,6 +27,8 @@ struct ConfigJson {
     patches: Option<Vec<Value>>,
     /// SPI_GETOEMINFO string (device model).
     oem_info: Option<String>,
+    /// Use the built-in MFC even when mfcce400.dll/olece400.dll are on disk.
+    native_mfc: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -75,6 +77,7 @@ pub fn parse_config(json: &[u8]) -> Result<Config, String> {
     }
     cfg.gps = gps_config(j.gps_outputs, j.gps_ports.unwrap_or_default(), j.gps_api.unwrap_or(false))?;
     cfg.trace_api = j.trace_api.unwrap_or(false);
+    cfg.native_mfc = j.native_mfc.unwrap_or(false);
     if let Some(o) = j.oem_info.filter(|o| !o.trim().is_empty()) {
         cfg.oem_info = o;
     }

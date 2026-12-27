@@ -11,8 +11,11 @@ What the target needs (`tools/classify-apis.mjs` builds `docs/api-ownership.md` 
 are derived from its binaries and are git-ignored):
 - Every PE image is machine type THUMB (0x1C2), and the code mixes ARM and Thumb.
 - `App.exe` has no relocations and must load at 0x00010000. Every DLL is relocatable and prefers base 0x00100000.
-- MFC (`mfcce400.dll`, `olece400.dll`) and `Runtime.dll` run as guest code. We implement `coredll.dll` (449
-  functions), `commctrl.dll` (11) and `ws2.dll` (2).
+- `Runtime.dll` runs as guest code. We implement `coredll.dll` (449 functions), `commctrl.dll` (11) and `ws2.dll`
+  (2), and the MFC for CE runtime (`mfcce400.dll`, `olece400.dll`, in `hle/src/mfc`) for what applications import
+  from it: it is used when the app folder has no copy of those DLLs (stock map files load them from the device), or
+  always with the `nativeMfc` option. A copy present in the folder otherwise runs as guest code. Its exports are
+  by ordinal only; `tools/mfc-ordinals` names them by matching the release DLL against the debug build.
 - Plugin DLLs are loaded through `LoadLibraryW`/`GetProcAddressW` (`mModuleCreate`).
 - Map data is memory-mapped (`CreateFileForMappingW`, `MapViewOfFile`) from files of up to 1.2 GB.
 - GPS: the host reports a position fix per second; the HLE receiver model (`hle/src/gps`) encodes it for each
