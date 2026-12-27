@@ -106,7 +106,7 @@ export function MenuBar(p: Props) {
     <header className="flex h-10 shrink-0 items-center gap-1 border-b bg-background px-2">
       <div className="flex items-center gap-1.5 px-1.5">
         <Cpu className="size-4 text-muted-foreground" />
-        <span className="text-sm font-semibold tracking-tight">wince</span>
+        <span className="text-sm font-semibold tracking-tight">Paisley</span>
       </div>
       <Menubar className="h-7 border-none p-0 shadow-none">
         <MenubarMenu>
