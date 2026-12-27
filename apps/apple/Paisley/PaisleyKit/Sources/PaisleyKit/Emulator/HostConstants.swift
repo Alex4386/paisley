@@ -121,6 +121,8 @@ enum HostConstants {
     /// how long the pointer rests at the top before it shows and how long after it leaves before it hides.
     static let titleBarHeight: CGFloat = 28
     static let titleBarButtonsWidth: CGFloat = 78
+    /// Space between the hover title bar's own controls and the window's edge.
+    static let titleBarTrailingPadding: CGFloat = 10
     static let titleBarRevealDelay: TimeInterval = 0.35
     static let titleBarHideDelay: TimeInterval = 0.8
 

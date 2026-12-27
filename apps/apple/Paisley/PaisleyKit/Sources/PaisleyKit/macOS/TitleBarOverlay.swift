@@ -3,17 +3,21 @@ import AppKit
 import SwiftUI
 
 /// The title bar of a device window, which QuickTime Player-style hides while the screen is used: it shows when the
-/// pointer rests at the top of the window (after a moment, so a quick click on the top of the CE screen still reaches
-/// the program) and hides when the pointer leaves it. While it shows, it moves the window (double-click zooms, as
-/// the system's title bar does) and the window's buttons show with it.
-struct TitleBarHover: ViewModifier {
+/// pointer rests at the top of the window (after a moment, so a quick pass over it does not flash it) and hides when
+/// the pointer leaves it. It takes the window's own title bar band, beside the window's buttons, which show with it;
+/// while it shows it moves the window (double-click zooms, as the system's title bar does). The window's own controls
+/// (`trailing`) sit at its end, over the screen (not over an inspector beside it).
+struct TitleBarHover<Trailing: View>: ViewModifier {
     let title: String
     let window: NSWindow?
+    let trailing: Trailing
     @State private var shown = false
     @State private var pending: DispatchWorkItem?
 
     func body(content: Content) -> some View {
         content
+            // The whole window, so the bar and the pointer's position are in the title bar band.
+            .ignoresSafeArea(edges: .top)
             .overlay(alignment: .top) {
                 if shown {
                     ZStack {
@@ -23,10 +27,16 @@ struct TitleBarHover: ViewModifier {
                             .lineLimit(1)
                             .padding(.horizontal, HostConstants.titleBarButtonsWidth)
                             .allowsHitTesting(false)
+                        HStack {
+                            Spacer()
+                            trailing
+                        }
+                        .padding(.trailing, HostConstants.titleBarTrailingPadding)
                     }
                     .frame(height: HostConstants.titleBarHeight)
                     .frame(maxWidth: .infinity)
                     .background(.bar)
+                    .ignoresSafeArea(edges: .top)
                     .transition(.opacity)
                 }
             }
@@ -86,8 +96,9 @@ private struct WindowDragArea: NSViewRepresentable {
 }
 
 extension View {
-    func titleBarOnHover(_ title: String, window: NSWindow?) -> some View {
-        modifier(TitleBarHover(title: title, window: window))
+    func titleBarOnHover<Trailing: View>(_ title: String, window: NSWindow?,
+                                         @ViewBuilder trailing: () -> Trailing = { EmptyView() }) -> some View {
+        modifier(TitleBarHover(title: title, window: window, trailing: trailing()))
     }
 }
 #endif

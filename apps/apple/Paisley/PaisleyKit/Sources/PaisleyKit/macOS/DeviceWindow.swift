@@ -107,10 +107,10 @@ struct DeviceScreenView: View {
     var body: some View {
         let d = session.rotation.displaySize(session.screenSize)
         ZStack {
-            // The whole window, under the hidden title bar too: its safe area would push a fixed-size screen down and
-            // cut off its bottom rows.
+            // The window's whole height, under the hidden title bar too: its safe area would push a fixed-size screen
+            // down and cut off its bottom rows. Not under an open inspector (a trailing inset): the screen fits beside it.
             MacScreenRepresentable(session: session)
-                .ignoresSafeArea()
+                .ignoresSafeArea(edges: .vertical)
             StatusOverlay(session: session, actions: actions)
             if dropping {
                 Label("Drop a folder or archive to mount it, or a program to run it", systemImage: "externaldrive.badge.plus")
@@ -122,7 +122,7 @@ struct DeviceScreenView: View {
             }
         }
         .background(.black)
-        .titleBarOnHover(session.profile.name, window: window)
+        .titleBarOnHover(session.profile.name, window: window) { InspectorToggle(actions: actions) }
         .dropDestination(for: URL.self) { urls, _ in
             let files = urls.filter(\.isFileURL)
             session.take(dropped: files)
@@ -203,6 +203,20 @@ extension DeviceActions {
     var floats: Bool {
         get { window?.level == .floating }
         set { window?.level = newValue ? .floating : .normal }
+    }
+}
+/// The title bar's inspector button.
+private struct InspectorToggle: View {
+    @ObservedObject var actions: DeviceActions
+
+    var body: some View {
+        Button {
+            actions.showInspector.toggle()
+        } label: {
+            Image(systemName: "sidebar.trailing")
+        }
+        .buttonStyle(.borderless)
+        .help(actions.showInspector ? "Hide Inspector" : "Show Inspector")
     }
 }
 #endif
