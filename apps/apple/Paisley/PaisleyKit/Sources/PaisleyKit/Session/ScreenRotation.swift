@@ -34,7 +34,9 @@ enum ScreenRotation: Int, CaseIterable {
         switch zoom {
         case .fill: scale = fit
         case .fit: scale = max(1, fit.rounded(.down))
-        default: scale = zoom.scale ?? fit
+        // A fixed size larger than the window (made smaller by hand, or a bigger screen chosen) fits instead of being
+        // cut off.
+        default: scale = min(zoom.scale ?? fit, fit)
         }
         let w = d.width * scale, h = d.height * scale
         return CGRect(x: bounds.midX - w / 2, y: bounds.midY - h / 2, width: w, height: h)

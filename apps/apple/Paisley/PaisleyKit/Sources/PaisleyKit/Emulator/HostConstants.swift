@@ -117,6 +117,13 @@ enum HostConstants {
     static let defaultScreenWidth = 320
     static let defaultScreenHeight = 240
 
+    /// A device window's title bar, shown on hover (macOS): its height (the system's), the width its buttons take, and
+    /// how long the pointer rests at the top before it shows and how long after it leaves before it hides.
+    static let titleBarHeight: CGFloat = 28
+    static let titleBarButtonsWidth: CGFloat = 78
+    static let titleBarRevealDelay: TimeInterval = 0.35
+    static let titleBarHideDelay: TimeInterval = 0.8
+
     /// Zoom of a new device window (the CE screen at twice its pixel size).
     static let initialZoom: CGFloat = 2
     /// Width the inspector adds to a window sized to a zoom.

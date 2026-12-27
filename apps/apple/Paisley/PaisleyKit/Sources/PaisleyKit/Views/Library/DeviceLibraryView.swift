@@ -39,10 +39,13 @@ struct DeviceLibraryView<ImportItems: View>: View {
                     ForEach(library.profiles) { p in
                         row(p).tag(p).contextMenu {
                             Button("Start", systemImage: "play.fill") { start(p) }
-                            Button("Edit…", systemImage: "slider.horizontal.3") { editing = p }
+                            Button("Edit Device…", systemImage: "slider.horizontal.3") { editing = p }
                         }
                     }
-                    row(defaultDevice).tag(defaultDevice)
+                    row(defaultDevice).tag(defaultDevice).contextMenu {
+                        Button("Start", systemImage: "play.fill") { start(defaultDevice) }
+                        Button("Edit Device…", systemImage: "slider.horizontal.3") { editing = defaultDevice }
+                    }
                     if library.profiles.isEmpty {
                         Text("Make a device from a program's folder with +: Paisley finds its programs and starts the one you choose. The folder stays where it is.")
                             .font(.caption)

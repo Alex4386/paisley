@@ -3,7 +3,8 @@ import UniformTypeIdentifiers
 
 /// "New Device" (UTM's new-VM wizard, on one page): a program's folder, the program to start, the screen and a name.
 /// The folder is mounted at \Storage Card where it is (a bookmark), never copied: map packages run to gigabytes.
-/// With `editing` it is the device's "Edit" page: the same choices, filled in from the device.
+/// With `editing` it is the device's "Edit Device" page: the same choices, filled in from the device. The default
+/// device is edited too, without a name (it has no profile): its program is the one selected first when it starts.
 struct NewDeviceView: View {
     /// The device, once it is saved.
     var onSaved: (DeviceProfile) -> Void
@@ -35,9 +36,10 @@ struct NewDeviceView: View {
         originalFolder = folder
         _folder = State(initialValue: folder)
         _name = State(initialValue: profile.name)
-        _program = State(initialValue: profile.autorun?.exe ?? "")
-        _width = State(initialValue: profile.screenWidth)
-        _height = State(initialValue: profile.screenHeight)
+        _program = State(initialValue: (profile.autorun ?? (profile.isDefaultDevice ? StartupChoices.choice(for: profile) : nil))?.exe ?? "")
+        let size = profile.effectiveScreen
+        _width = State(initialValue: size.width)
+        _height = State(initialValue: size.height)
     }
 
     var body: some View {
@@ -58,14 +60,16 @@ struct NewDeviceView: View {
                     } else if programs.isEmpty && program.isEmpty {
                         Text(folder == nil ? "Choose a folder first." : "No programs (.exe) in this folder.").foregroundStyle(.secondary)
                     } else {
-                        Picker("Start", selection: $program) {
-                            Text("None (choose at start)").tag("")
+                        Picker(isDefault ? "Selected at Start" : "Start", selection: $program) {
+                            Text(isDefault ? "None" : "None (choose at start)").tag("")
                             ForEach(programChoices, id: \.self) { Text(Self.shortName($0)).tag($0) }
                         }
                     }
                 }
                 Section {
-                    TextField("Name", text: $name, prompt: Text(folder?.lastPathComponent ?? "Name"))
+                    if !isDefault {
+                        TextField("Name", text: $name, prompt: Text(folder?.lastPathComponent ?? "Name"))
+                    }
                     Picker("Screen", selection: preset) {
                         ForEach(HostConstants.screenPresets.indices, id: \.self) { Text(HostConstants.screenPresets[$0].label).tag($0) }
                         Text("Custom").tag(-1)
@@ -78,7 +82,7 @@ struct NewDeviceView: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle(editing == nil ? "New Device" : "Edit \(editing?.name ?? "")")
+            .navigationTitle(editing == nil ? "New Device" : "Edit Device: \(editing?.name ?? "")")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -87,7 +91,8 @@ struct NewDeviceView: View {
             }
         }
         #if os(macOS)
-        .frame(minWidth: 460, minHeight: 480)
+        // Short enough to fit a small library window (a sheet cannot be taller than its window): the form scrolls.
+        .frame(minWidth: 460, minHeight: 360, idealHeight: 480)
         #endif
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
             if case let .success(url) = result { folder = url }
@@ -100,6 +105,8 @@ struct NewDeviceView: View {
             Text(error ?? "")
         }
     }
+
+    private var isDefault: Bool { editing?.isDefaultDevice == true }
 
     private var canSave: Bool {
         let sizeOK = HostConstants.screenDimensionRange.contains(width) && HostConstants.screenDimensionRange.contains(height)
@@ -148,7 +155,12 @@ struct NewDeviceView: View {
         let chosen = program.isEmpty ? nil : program
         do {
             let p: DeviceProfile
-            if let editing {
+            if let editing, editing.isDefaultDevice {
+                let changed = folder.map { $0.standardizedFileURL != originalFolder?.standardizedFileURL } ?? false
+                try ProfileLibrary.shared.editDefaultDevice(editing, folder: changed ? folder : nil, program: chosen,
+                                                            width: width, height: height)
+                p = editing
+            } else if let editing {
                 let changed = folder.map { $0.standardizedFileURL != originalFolder?.standardizedFileURL } ?? false
                 p = try ProfileLibrary.shared.editDevice(editing, name: name, folder: changed ? folder : nil, program: chosen,
                                                          width: width, height: height)

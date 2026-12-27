@@ -65,6 +65,21 @@ extension ProfileLibrary {
         return edited
     }
 
+    /// Edits the default device, which has no profile to write: its screen goes to its settings, its folder at
+    /// \Storage Card to the picked folders, and its program to the one selected first when it starts.
+    func editDefaultDevice(_ profile: DeviceProfile, folder: URL?, program: String?, width: Int, height: Int) throws {
+        var settings = DeviceSettings.load(for: profile)
+        let isDefaultSize = width == profile.screenWidth && height == profile.screenHeight
+        settings.screenWidth = isDefaultSize ? nil : width
+        settings.screenHeight = isDefaultSize ? nil : height
+        settings.save(for: profile)
+        if let folder, !MountChoices.set(folder, for: profile, cePath: HostConstants.defaultMountPath) {
+            throw CreateError(errorDescription: "Paisley could not keep access to \(folder.lastPathComponent).")
+        }
+        StartupChoices.set(program.flatMap { $0.isEmpty ? nil : DeviceProfile.Autorun(exe: $0, args: "") }, for: profile)
+        objectWillChange.send()
+    }
+
     /// The folder a device has at \Storage Card: the one picked for it, or the one its profile names.
     static func storageFolder(of profile: DeviceProfile) -> URL? {
         let mountPath = HostConstants.defaultMountPath

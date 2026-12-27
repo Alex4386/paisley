@@ -16,6 +16,9 @@ struct DeviceDetailView: View {
         self.start = start
     }
 
+    /// Saved devices and the default device (whose edits go to its settings, it has no profile).
+    private var editable: Bool { profile.isDefaultDevice || library.contains(profile) }
+
     /// The device as the library has it now: profiles are equal by id, so an edited one would not redraw the page.
     private var profile: DeviceProfile { library.profiles.first { $0.id == given.id } ?? given }
 
@@ -24,6 +27,9 @@ struct DeviceDetailView: View {
             VStack(alignment: .leading, spacing: 20) {
                 preview
                 facts
+                if editable {
+                    Button("Edit Device…", systemImage: "slider.horizontal.3") { editing = true }
+                }
             }
             .padding()
             .frame(maxWidth: HostConstants.libraryDetailMaxWidth)
@@ -34,13 +40,16 @@ struct DeviceDetailView: View {
             ToolbarItem(placement: .primaryAction) {
                 Button("Start", systemImage: "play.fill") { start(profile) }
             }
-            if library.contains(profile) {
+            if editable {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Edit", systemImage: "slider.horizontal.3") { editing = true }
+                    Button("Edit Device", systemImage: "slider.horizontal.3") { editing = true }
+                        .help("Edit Device: folder, program and screen")
                 }
+            }
+            if library.contains(profile) {
                 ToolbarItem(placement: .secondaryAction) {
                     Menu("More", systemImage: "ellipsis.circle") {
-                        Button("Edit…", systemImage: "pencil") { editing = true }
+                        Button("Edit Device…", systemImage: "pencil") { editing = true }
                         #if os(macOS)
                         Button("Export…", systemImage: "square.and.arrow.up") { attempt { try ProfileFiles.export(profile) } }
                         Button("Show in Finder", systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([profile.folderURL]) }
@@ -107,7 +116,7 @@ struct DeviceDetailView: View {
     private var facts: some View {
         VStack(alignment: .leading, spacing: 8) {
             ScreenSizeMenu(profile: profile)
-            row("Program", systemImage: "app", profile.autorun.map { EmulatorSession.fileName($0.exe) } ?? "Chosen at start")
+            row("Program", systemImage: "app", programLabel)
             ForEach(profile.allMounts, id: \.cePath) { m in
                 row(m.cePath, systemImage: "externaldrive", mountLabel(m))
             }
@@ -123,6 +132,13 @@ struct DeviceDetailView: View {
             Label(title, systemImage: systemImage)
         }
         .padding(.vertical, 2)
+    }
+
+    /// The program the device starts, or for the default device the one selected first when it starts.
+    private var programLabel: String {
+        if let a = profile.autorun { return EmulatorSession.fileName(a.exe) }
+        if profile.isDefaultDevice, let a = StartupChoices.choice(for: profile) { return "\(EmulatorSession.fileName(a.exe)) (selected at start)" }
+        return "Chosen at start"
     }
 
     /// What is mounted at a mount point: the folder picked for it, the profile's own, or nothing yet.

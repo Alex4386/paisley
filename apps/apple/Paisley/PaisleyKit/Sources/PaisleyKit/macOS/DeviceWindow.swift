@@ -101,6 +101,8 @@ struct DeviceScreenView: View {
     @ObservedObject var session: EmulatorSession
     @StateObject private var actions = DeviceActions()
     @State private var dropping = false
+    /// The hosting window, for the title bar shown on hover.
+    @State private var window: NSWindow?
 
     var body: some View {
         let d = session.rotation.displaySize(session.screenSize)
@@ -120,6 +122,7 @@ struct DeviceScreenView: View {
             }
         }
         .background(.black)
+        .titleBarOnHover(session.profile.name, window: window)
         .dropDestination(for: URL.self) { urls, _ in
             let files = urls.filter(\.isFileURL)
             session.take(dropped: files)
@@ -138,6 +141,7 @@ struct DeviceScreenView: View {
         .focusedSceneObject(actions)
         .background(WindowAccessor {
             actions.window = $0
+            window = $0
             // A frame restored from another device (or a turned screen) has the wrong shape: snap it to a whole zoom.
             actions.zoom(to: session.settings.zoom.scale ?? actions.currentZoom(session), session: session)
         })
