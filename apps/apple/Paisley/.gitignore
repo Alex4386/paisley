@@ -1,0 +1,10 @@
+# Generated from project.yml by `xcodegen generate`.
+Paisley.xcodeproj/
+xcuserdata/
+build/
+DerivedData/
+# cargo output when Native is built on its own (the Xcode build uses wince/target).
+Native/target/
+# SwiftPM output (swift test, SourceKit).
+.build/
+.swiftpm/

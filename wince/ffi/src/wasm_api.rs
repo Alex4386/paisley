@@ -170,6 +170,16 @@ pub extern "C" fn wce_emu_next_wake(emu: u32) -> f64 {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn wce_emu_insn_count(emu: u32) -> f64 {
+    with_emu(emu, -1.0, ops::insn_count)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn wce_emu_api_calls(emu: u32) -> f64 {
+    with_emu(emu, -1.0, ops::api_calls)
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn wce_emu_pointer(emu: u32, action: i32, x: i32, y: i32) {
     with_emu(emu, (), |e| ops::pointer(e, action, x, y))
 }

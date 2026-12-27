@@ -267,6 +267,11 @@ pub fn tick_count(emu: &mut Emu) -> u32 {
     sched::tick_count(emu)
 }
 
+/// API calls (HLE traps) made since boot, for the host's statistics.
+pub fn api_call_count(emu: &Emu) -> u64 {
+    emu.kernel.sched.api_calls
+}
+
 /// Ends the process: stops every thread and emits HostEvent::State(Exited).
 pub fn exit_process(emu: &mut Emu, code: u32) {
     crash::exit_process(emu, code)

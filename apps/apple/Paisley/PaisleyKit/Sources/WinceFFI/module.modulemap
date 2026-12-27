@@ -1,0 +1,8 @@
+// The C APIs of Paisley's native library: wince.h (the emulator, wince/ffi) and paisley.h (WebAssembly plugins,
+// archives, device profiles; apps/apple/Paisley/Native). libpaisley_native.a is built by Scripts/build-native.sh.
+module WinceFFI {
+    header "../../../../../../wince/ffi/include/wince.h"
+    header "../../../Native/include/paisley.h"
+    link "paisley_native"
+    export *
+}

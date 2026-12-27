@@ -218,6 +218,11 @@ int wce_emu_step(WceEmu *emu, double budget_ms);
 /* now_ms() time at which a blocked thread or timer next needs service; +infinity if none. */
 double wce_emu_next_wake(WceEmu *emu);
 
+/* Counters since wce_emu_new, for the host's statistics (MIPS, API calls per second): guest instructions executed
+ * and API calls made. Doubles, exact up to 2^53. -1 for a NULL or busy handle. */
+double wce_emu_insn_count(WceEmu *emu);
+double wce_emu_api_calls(WceEmu *emu);
+
 /* Input in screen pixels. action: WCE_POINTER_*. */
 void wce_emu_pointer(WceEmu *emu, int action, int x, int y);
 /* down: 1 key down, 0 key up; vk: CE virtual-key code (1..255); ch: Unicode character it produces, 0 = none. */

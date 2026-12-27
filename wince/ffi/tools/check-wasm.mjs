@@ -53,6 +53,8 @@ const EXPORTS = {
   wce_emu_run: [[I, I, I, I, I], [I]],
   wce_emu_step: [[I, F], [I]],
   wce_emu_next_wake: [[I], [F]],
+  wce_emu_insn_count: [[I], [F]],
+  wce_emu_api_calls: [[I], [F]],
   wce_emu_pointer: [[I, I, I, I], []],
   wce_emu_key: [[I, I, I, I], []],
   wce_emu_push_gps: [[I, I, I], []],
