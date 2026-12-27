@@ -1,0 +1,4 @@
+# Cross-origin isolation: SharedArrayBuffer (the worker's stop flag) and high-resolution timers.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
