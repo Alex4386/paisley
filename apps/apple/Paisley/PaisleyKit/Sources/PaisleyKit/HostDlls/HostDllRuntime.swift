@@ -6,7 +6,9 @@ import WinceFFI
 /// - `image`: the DLL file (base64, or bytes from a profile script). Passed to the emulator, which puts it in \Windows.
 /// - `exports`: a JavaScript plugin, run here in JavaScriptCore. Each export is source text (JSON profiles) or a
 ///   function (profile scripts), called as `(ctx, a0, a1, ...)`; the emulator gets the export names and calls back
-///   through host_call.
+///   through host_call. An async export is pending until its promise settles; `await ctx.next()` runs the built-in
+///   implementation (for a plugin over a built-in DLL). JavaScriptCore runs promise jobs before a call into it
+///   returns, so such a call usually finishes inside host_call / host_next.
 /// - `wasm`: a WebAssembly plugin (base64 module, or bytes from a profile script), run by the native library's
 ///   interpreter (WasmPlugin) with the browser's "env" imports; its exported functions are the DLL's exports.
 /// Created and used on the emulator thread.
@@ -55,23 +57,30 @@ final class HostDllRuntime {
         return n.contains(".") ? n : "\(n).dll"
     }
 
-    /// host_call: runs an export. Writes out[0] (and out[1]) and returns WCE_HOST_CALL_*.
-    func call(dll: String, name: String, args: UnsafePointer<UInt32>, out: UnsafeMutablePointer<UInt32>) -> Int32 {
+    /// host_call: runs an export as call `id`. Writes out[0] (and out[1]) and returns WCE_HOST_CALL_*.
+    func call(id: UInt32, dll: String, name: String, args: UnsafePointer<UInt32>, out: UnsafeMutablePointer<UInt32>) -> Int32 {
         if let wasm = wasmPlugins[dll] { return wasm.call(name, args: args, out: out) }
         guard let fn = plugins[dll]?[name] else { return WCE_HOST_CALL_MISSING }
         let words = (0..<Int(WCE_HOST_CALL_ARGS)).map { NSNumber(value: args[$0]) }
         thrown = nil
-        let r = fn.call(withArguments: [words])
+        let r = fn.call(withArguments: [NSNumber(value: id), words])
         if let thrown {
             log(WCE_LOG_ERROR, "\(dll)!\(name) threw: \(thrown)")
             out[0] = 0
             out[1] = HostConstants.errorGenFailure
             return WCE_HOST_CALL_SET_ERROR
         }
+        if r?.atIndex(3)?.toInt32() == 1 { return WCE_HOST_CALL_PENDING }
         out[0] = r?.atIndex(0)?.toUInt32() ?? 0
         guard r?.atIndex(1)?.toInt32() == 1 else { return WCE_HOST_CALL_OK }
         out[1] = r?.atIndex(2)?.toUInt32() ?? 0
         return WCE_HOST_CALL_SET_ERROR
+    }
+
+    /// host_next: the value of pending call `id`'s ctx.next(). The plugin runs on before this returns.
+    func next(id: UInt32, ret: UInt32) {
+        _ = call("__wceResolveNext", NSNumber(value: id), NSNumber(value: ret))
+        if let thrown { log(WCE_LOG_ERROR, "host DLL call \(id): \(thrown)") }
     }
 
     // MARK: - Building
@@ -188,8 +197,19 @@ final class HostDllRuntime {
             return bytes.withUnsafeBufferPointer { wce_guest_write(addr.toUInt32(), $0.baseAddress, bytes.count) } == 1
         }
         let logText: @convention(block) (String) -> Void = { [weak self] text in self?.log(WCE_LOG_INFO, text) }
+        let requestNext: @convention(block) (JSValue) -> Void = { id in _ = wce_host_next(id.toUInt32()) }
+        let settle: @convention(block) (JSValue, JSValue, JSValue, JSValue) -> Void = { id, ret, hasError, error in
+            _ = wce_host_settle(id.toUInt32(), ret.toUInt32(), error.toUInt32(), hasError.toInt32())
+        }
+        let fail: @convention(block) (JSValue, String) -> Void = { [weak self] id, text in
+            self?.log(WCE_LOG_ERROR, text)
+            _ = wce_host_settle(id.toUInt32(), 0, HostConstants.errorGenFailure, 1)
+        }
         ctx.setObject(read, forKeyedSubscript: "__wceRead" as NSString)
         ctx.setObject(write, forKeyedSubscript: "__wceWrite" as NSString)
         ctx.setObject(logText, forKeyedSubscript: "__wceLog" as NSString)
+        ctx.setObject(requestNext, forKeyedSubscript: "__wceRequestNext" as NSString)
+        ctx.setObject(settle, forKeyedSubscript: "__wceSettle" as NSString)
+        ctx.setObject(fail, forKeyedSubscript: "__wceFail" as NSString)
     }
 }

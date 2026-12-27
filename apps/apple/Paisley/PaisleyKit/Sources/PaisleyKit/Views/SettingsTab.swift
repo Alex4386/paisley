@@ -13,42 +13,7 @@ struct SettingsTab: View {
                     .foregroundStyle(.secondary)
             }
             Section("Screen") { ScreenSizePicker(session: session) }
-            Section {
-                TextField("OEM Info", text: $session.settings.oemInfo, prompt: Text("Windows CE Device"))
-            } header: {
-                Text("Device Model")
-            } footer: {
-                Text("The OEM info string programs read with SystemParametersInfo(SPI_GETOEMINFO). Empty = default.")
-            }
-            Section {
-                GpsOutputsEditor(outputs: $session.settings.gpsOutputs)
-                Toggle("Provide gpsapi.dll (GPS Intermediate Driver)", isOn: $session.settings.gpsApi)
-            } header: {
-                Text("GPS Outputs")
-            } footer: {
-                Text("Serial devices that carry the position, each in its own protocol.")
-            }
-            Section {
-                RegistrySeedEditor(text: $session.settings.registrySeedText)
-            } header: {
-                Text("Registry Seed")
-            } footer: {
-                Text("Values created in the registry before a program starts.")
-            }
-            Section {
-                HostDllsEditor(text: $session.settings.hostDllsText, script: session.profile.script)
-            } header: {
-                Text("Host DLLs")
-            } footer: {
-                Text("DLLs the device has that are not part of Windows CE: the DLL file itself, or a JavaScript/WebAssembly plugin implementing its exports (stream drivers load through RegisterDevice).")
-            }
-            Section {
-                PatchesEditor(text: $session.settings.patchesText)
-            } header: {
-                Text("Binary Patches")
-            } footer: {
-                Text("Bytes written into an EXE or DLL as it loads (the files themselves are not changed). A profile can carry them.")
-            }
+            DeviceHardwareSections(settings: $session.settings, script: session.profile.script)
             Section("Debugging") {
                 Toggle("Trace every API call (very slow; set the log to Debug)", isOn: $session.settings.traceApi)
             }

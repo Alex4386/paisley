@@ -113,9 +113,10 @@ func makePlatform(for h: EmulatorHost) -> WcePlatform {
     t.wave_reset = { u, id in host(u).audio.streams.reset(id: id) }
     t.wave_close = { u, id in host(u).audio.streams.close(id: id) }
 
-    t.host_call = { u, dll, dl, name, nl, args, out in
+    t.host_call = { u, id, dll, dl, name, nl, args, out in
         guard let args, let out, let runtime = host(u).hostDlls else { return WCE_HOST_CALL_MISSING }
-        return runtime.call(dll: text(dll, dl), name: text(name, nl), args: args, out: out)
+        return runtime.call(id: id, dll: text(dll, dl), name: text(name, nl), args: args, out: out)
     }
+    t.host_next = { u, id, value in host(u).hostDlls?.next(id: id, ret: value) }
     return t
 }

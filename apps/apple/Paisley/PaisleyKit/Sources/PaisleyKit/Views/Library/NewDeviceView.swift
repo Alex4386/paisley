@@ -1,7 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// "New Device" (UTM's new-VM wizard, on one page): a program's folder, the program to start, the screen and a name.
+/// "New Device" (UTM's new-VM wizard, on one page): a program's folder, the program to start, the screen, a name, and
+/// the hardware the program expects (model string, GPS ports, registry, host DLLs, patches).
 /// The folder is mounted at \Storage Card where it is (a bookmark), never copied: map packages run to gigabytes.
 /// With `editing` it is the device's "Edit Device" page: the same choices, filled in from the device. The default
 /// device is edited too, without a name (it has no profile): its program is the one selected first when it starts.
@@ -18,6 +19,7 @@ struct NewDeviceView: View {
     @State private var program = ""
     @State private var width = HostConstants.screenPresets[0].width
     @State private var height = HostConstants.screenPresets[0].height
+    @State private var hardware = DeviceSettings()
     @State private var scanning = false
     @State private var picking = false
     @State private var error: String?
@@ -40,6 +42,7 @@ struct NewDeviceView: View {
         let size = profile.effectiveScreen
         _width = State(initialValue: size.width)
         _height = State(initialValue: size.height)
+        _hardware = State(initialValue: DeviceSettings.load(for: profile))
     }
 
     var body: some View {
@@ -80,6 +83,7 @@ struct NewDeviceView: View {
                 } footer: {
                     Text("The screen the program draws on, in pixels. Programs made for one device often expect its exact size.")
                 }
+                DeviceHardwareSections(settings: $hardware, script: editing?.script)
             }
             .formStyle(.grouped)
             .navigationTitle(editing == nil ? "New Device" : "Edit Device: \(editing?.name ?? "")")
@@ -92,7 +96,7 @@ struct NewDeviceView: View {
         }
         #if os(macOS)
         // Short enough to fit a small library window (a sheet cannot be taller than its window): the form scrolls.
-        .frame(minWidth: 460, minHeight: 360, idealHeight: 480)
+        .frame(minWidth: 520, minHeight: 360, idealHeight: 560)
         #endif
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
             if case let .success(url) = result { folder = url }
@@ -158,15 +162,16 @@ struct NewDeviceView: View {
             if let editing, editing.isDefaultDevice {
                 let changed = folder.map { $0.standardizedFileURL != originalFolder?.standardizedFileURL } ?? false
                 try ProfileLibrary.shared.editDefaultDevice(editing, folder: changed ? folder : nil, program: chosen,
-                                                            width: width, height: height)
+                                                            width: width, height: height, hardware: hardware)
                 p = editing
             } else if let editing {
                 let changed = folder.map { $0.standardizedFileURL != originalFolder?.standardizedFileURL } ?? false
                 p = try ProfileLibrary.shared.editDevice(editing, name: name, folder: changed ? folder : nil, program: chosen,
-                                                         width: width, height: height)
+                                                         width: width, height: height, hardware: hardware)
             } else {
                 guard let folder else { return }
-                p = try ProfileLibrary.shared.createDevice(name: name, folder: folder, program: chosen, width: width, height: height)
+                p = try ProfileLibrary.shared.createDevice(name: name, folder: folder, program: chosen, width: width, height: height,
+                                                           hardware: hardware)
             }
             dismiss()
             onSaved(p)

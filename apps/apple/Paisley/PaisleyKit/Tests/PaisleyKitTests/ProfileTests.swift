@@ -78,6 +78,33 @@ final class ProfileTests: XCTestCase {
         XCTAssertEqual((try p.emulatorConfig()["hostDlls"] as? [[String: Any]])?.first?["image"] as? String, "TVoA")
     }
 
+    /// A device made in New Device carries its hardware in its profile, and Edit Device changes it there.
+    func testNewDeviceKeepsItsHardware() throws {
+        let card = temp.appendingPathComponent("Navi", isDirectory: true)
+        try FileManager.default.createDirectory(at: card, withIntermediateDirectories: true)
+        let library = ProfileLibrary()
+        var hw = DeviceSettings()
+        hw.oemInfo = "AN-3500"
+        hw.gpsOutputs = [.init(device: "COM2:", protocol: "nmea")]
+        hw.registrySeedText = #"[{"key":"HKEY_LOCAL_MACHINE\\SOFTWARE\\ROUSEN","value":"MODEL","type":"REG_SZ","data":"AN-3500"}]"#
+        let p = try library.createDevice(name: "NOVA", folder: card, program: nil, width: 320, height: 240, hardware: hw)
+        let config = try p.emulatorConfig()
+        XCTAssertEqual(config["oemInfo"] as? String, "AN-3500")
+        XCTAssertEqual((config["gpsOutputs"] as? [[String: Any]])?.first?["device"] as? String, "COM2:")
+        XCTAssertEqual((config["registrySeed"] as? [[String: Any]])?.first?["data"] as? String, "AN-3500")
+        XCTAssertEqual(DeviceSettings.load(for: p).oemInfo, "AN-3500")
+
+        // Edit Device: a cleared list leaves the profile, a changed value replaces it, settings follow.
+        hw.gpsOutputs = []
+        hw.oemInfo = "AN-3500 4G"
+        let edited = try library.editDevice(p, name: "NOVA", folder: nil, program: nil, width: 320, height: 240, hardware: hw)
+        let after = try edited.emulatorConfig()
+        XCTAssertNil(after["gpsOutputs"])
+        XCTAssertEqual(after["oemInfo"] as? String, "AN-3500 4G")
+        XCTAssertEqual((after["registrySeed"] as? [[String: Any]])?.count, 1)
+        XCTAssertEqual(DeviceSettings.load(for: edited).oemInfo, "AN-3500 4G")
+    }
+
     func testSettingsOfAnOlderVersion() throws {
         let old = #"{"gpsMode":"fixed","fixedLat":1.5,"fixedLon":2.5,"zoom":"fill","oemInfo":"X","gpsOutputs":[]}"#
         let s = try JSONDecoder().decode(DeviceSettings.self, from: Data(old.utf8))

@@ -9,9 +9,10 @@ extension ProfileLibrary {
 
     /// Saves a profile named `name` (made unique) for `folder`, which stays where it is: the profile's mount point
     /// asks for a folder, and the choice is remembered as a bookmark (MountChoices), so nothing is copied or written
-    /// into the folder by this.
+    /// into the folder by this. `hardware`: the device's model string, GPS ports, registry, host DLLs and patches.
     @discardableResult
-    func createDevice(name: String, folder: URL, program: String?, width: Int, height: Int) throws -> DeviceProfile {
+    func createDevice(name: String, folder: URL, program: String?, width: Int, height: Int,
+                      hardware: DeviceSettings = DeviceSettings()) throws -> DeviceProfile {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let unique = uniqueName(trimmed.isEmpty ? folder.lastPathComponent : trimmed)
         var doc: [String: Any] = [
@@ -19,8 +20,11 @@ extension ProfileLibrary {
             "mounts": [["cePath": HostConstants.defaultMountPath]],
         ]
         if let program, !program.isEmpty { doc["autorun"] = ["exe": program, "args": ""] }
+        hardware.writeHardware(into: &doc)
         let data = try JSONSerialization.data(withJSONObject: doc, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         let saved = try save(name: unique, document: data)
+        // Settings saved for a deleted device of the same name would hide this one's.
+        DeviceSettings.forget(for: saved)
         guard MountChoices.set(folder, for: saved, cePath: HostConstants.defaultMountPath) else {
             delete(saved)
             throw CreateError(errorDescription: "Paisley could not keep access to \(folder.lastPathComponent).")
@@ -28,10 +32,12 @@ extension ProfileLibrary {
         return saved
     }
 
-    /// Changes a saved device (UTM's "Edit"): its name, screen and program, and the folder at \Storage Card when
-    /// `folder` is not nil. The rest of its profile, and its folder in the library (registry, settings), stay.
+    /// Changes a saved device (UTM's "Edit"): its name, screen, program and hardware (model string, GPS ports,
+    /// registry, host DLLs, patches), and the folder at \Storage Card when `folder` is not nil. The rest of its
+    /// profile stays.
     @discardableResult
-    func editDevice(_ profile: DeviceProfile, name: String, folder: URL?, program: String?, width: Int, height: Int) throws -> DeviceProfile {
+    func editDevice(_ profile: DeviceProfile, name: String, folder: URL?, program: String?, width: Int, height: Int,
+                    hardware: DeviceSettings) throws -> DeviceProfile {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let mountPath = HostConstants.defaultMountPath
         try update(profile) { obj in
@@ -48,27 +54,30 @@ extension ProfileLibrary {
                 let others = profile.mounts.filter { $0.cePath.caseInsensitiveCompare(mountPath) != .orderedSame }
                 obj["mounts"] = others.map(\.entry) + [["cePath": mountPath]]
             }
+            hardware.writeHardware(into: &obj, base: DeviceSettings.fromProfile(profile))
         }
         guard let edited = profiles.first(where: { $0.folderURL.standardizedFileURL == profile.folderURL.standardizedFileURL }) else {
             throw CreateError(errorDescription: "\(profile.name) could not be read back after the change.")
         }
-        // A screen size set while running would hide the one chosen here.
+        // Settings changed while running would hide what was chosen here: they take the screen and hardware too.
         var settings = DeviceSettings.load(for: edited)
-        if settings.screenWidth != nil || settings.screenHeight != nil {
-            settings.screenWidth = nil
-            settings.screenHeight = nil
-            settings.save(for: edited)
-        }
+        let before = settings
+        settings.screenWidth = nil
+        settings.screenHeight = nil
+        settings.takeHardware(from: hardware)
+        if settings != before { settings.save(for: edited) }
         if let folder, !MountChoices.set(folder, for: edited, cePath: mountPath) {
             throw CreateError(errorDescription: "Paisley could not keep access to \(folder.lastPathComponent).")
         }
         return edited
     }
 
-    /// Edits the default device, which has no profile to write: its screen goes to its settings, its folder at
-    /// \Storage Card to the picked folders, and its program to the one selected first when it starts.
-    func editDefaultDevice(_ profile: DeviceProfile, folder: URL?, program: String?, width: Int, height: Int) throws {
+    /// Edits the default device, which has no profile to write: its screen and hardware go to its settings, its folder
+    /// at \Storage Card to the picked folders, and its program to the one selected first when it starts.
+    func editDefaultDevice(_ profile: DeviceProfile, folder: URL?, program: String?, width: Int, height: Int,
+                           hardware: DeviceSettings) throws {
         var settings = DeviceSettings.load(for: profile)
+        settings.takeHardware(from: hardware)
         let isDefaultSize = width == profile.screenWidth && height == profile.screenHeight
         settings.screenWidth = isDefaultSize ? nil : width
         settings.screenHeight = isDefaultSize ? nil : height

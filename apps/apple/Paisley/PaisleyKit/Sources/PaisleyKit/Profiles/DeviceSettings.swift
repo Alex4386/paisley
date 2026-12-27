@@ -154,6 +154,39 @@ struct DeviceSettings: Codable, Equatable {
         return problem(key: key, value: list)
     }
 
+    /// Takes another's device definition: model string, GPS ports, registry, host DLLs and patches (not the screen,
+    /// zoom, GPS source or debugging).
+    mutating func takeHardware(from o: DeviceSettings) {
+        oemInfo = o.oemInfo
+        gpsOutputs = o.gpsOutputs
+        gpsApi = o.gpsApi
+        registrySeedText = o.registrySeedText
+        hostDllsText = o.hostDllsText
+        patchesText = o.patchesText
+    }
+
+    /// Writes the device definition into a profile document. With `base` (the profile's own settings) only what
+    /// differs is written, so an unchanged list keeps its form (host DLL "path"s stay paths). A list that is not
+    /// valid is not written.
+    func writeHardware(into obj: inout [String: Any], base: DeviceSettings? = nil) {
+        let same = { (a: String, b: String?) in b.map { Self.text(Self.list(a)) == Self.text(Self.list($0)) } ?? false }
+        if base?.oemInfo != oemInfo {
+            let model = oemInfo.trimmingCharacters(in: .whitespaces)
+            obj["oemInfo"] = model.isEmpty ? nil : model
+        }
+        if base?.gpsOutputs != gpsOutputs {
+            let list = (try? JSONEncoder().encode(gpsOutputs)).flatMap { try? JSONSerialization.jsonObject(with: $0) }
+            obj["gpsOutputs"] = gpsOutputs.isEmpty ? nil : list
+        }
+        if base?.gpsApi != gpsApi { obj["gpsApi"] = gpsApi ? true : nil }
+        for (key, text, old) in [("registrySeed", registrySeedText, base?.registrySeedText),
+                                 ("hostDlls", hostDllsText, base?.hostDllsText),
+                                 ("patches", patchesText, base?.patchesText)] where !same(text, old) {
+            guard let v = Self.list(text), Self.problem(key: key, value: v) == nil else { continue }
+            obj[key] = v.isEmpty ? nil : v
+        }
+    }
+
     /// Puts the settings into an emulator config (wince.h's EmulatorConfig). A list section that is not valid is left
     /// out ("invalid, not used", as in the browser).
     func apply(to config: inout [String: Any]) {
