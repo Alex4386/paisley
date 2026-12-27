@@ -66,6 +66,7 @@ extern "C" {
 #define WCE_HOST_CALL_MISSING (-1) /* the export is not implemented */
 #define WCE_HOST_CALL_OK 0         /* out[0] is the return value */
 #define WCE_HOST_CALL_SET_ERROR 1  /* out[0] is the return value, out[1] the thread's last error */
+#define WCE_HOST_CALL_PENDING 2    /* the export is asynchronous: it reports with wce_host_next / wce_host_settle */
 
 /* Output of fs_stat: 40 bytes, 8-aligned, little-endian. Times are ms since the Unix epoch (UTC). */
 typedef struct WceStat {
@@ -174,13 +175,18 @@ typedef struct WcePlatform {
     void (*wave_close)(void *user, uint32_t id);
 
     /* Plugin host DLLs (config "hostDlls" entries with "exports"): runs export `name` of DLL `dll` (lower-case file
-     * name, e.g. "oem.dll") synchronously on the emulator thread. args: WCE_HOST_CALL_ARGS words (R0..R3, then stack
-     * words; the callee's arity is unknown). Write the return value to out[0]; return WCE_HOST_CALL_OK, or
-     * WCE_HOST_CALL_SET_ERROR with the thread's last error in out[1], or WCE_HOST_CALL_MISSING when the export is not
-     * implemented. Guest memory is reachable with wce_guest_read / wce_guest_write during the call.
+     * name, e.g. "oem.dll") as call `id` (unique in the process) on the emulator thread. args: WCE_HOST_CALL_ARGS
+     * words (R0..R3, then stack words; the callee's arity is unknown). Write the return value to out[0]; return
+     * WCE_HOST_CALL_OK, or WCE_HOST_CALL_SET_ERROR with the thread's last error in out[1], or WCE_HOST_CALL_MISSING
+     * when the export is not implemented (a plugin over a built-in DLL then gets the built-in export). An
+     * asynchronous export returns WCE_HOST_CALL_PENDING: the calling guest thread waits in the API until the host
+     * calls wce_host_settle(id, ...). Each wce_host_next(id) it calls meanwhile (its ctx.next()) makes the emulator
+     * run the built-in implementation (waiting with the thread if it blocks) and pass its value to host_next.
+     * Guest memory is reachable with wce_guest_read / wce_guest_write during host_call and host_next.
      * NULL = no plugin DLLs (their exports report ERROR_PROC_NOT_FOUND). */
-    int32_t (*host_call)(void *user, const char *dll, size_t dll_len, const char *name, size_t name_len,
+    int32_t (*host_call)(void *user, uint32_t id, const char *dll, size_t dll_len, const char *name, size_t name_len,
                          const uint32_t *args, uint32_t *out);
+    void (*host_next)(void *user, uint32_t id, uint32_t value);
 } WcePlatform;
 
 /* -- Emulator ------------------------------------------------------------------------------------------------ */
@@ -252,6 +258,13 @@ void wce_emu_stop(WceEmu *emu);
  * 1 = done; 0 = unmapped (or, for writes, read-only) memory, or no host_call running. */
 int wce_guest_read(uint32_t addr, uint8_t *buf, size_t len);
 int wce_guest_write(uint32_t addr, const uint8_t *buf, size_t len);
+
+/* An asynchronous plugin call (host_call returned WCE_HOST_CALL_PENDING) reports, on the emulator's thread:
+ * wce_host_next: it awaits the built-in implementation (ctx.next()), whose value comes to host_next.
+ * wce_host_settle: it finished with ret (and, if set_error is not 0, the thread's last error).
+ * Both return 1. */
+int32_t wce_host_next(uint32_t id);
+int32_t wce_host_settle(uint32_t id, uint32_t ret, uint32_t last_error, int32_t set_error);
 
 #ifdef __cplusplus
 }

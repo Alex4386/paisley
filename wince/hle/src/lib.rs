@@ -9,6 +9,7 @@ pub mod emu;
 pub mod fs;
 pub mod gps;
 pub mod gwes;
+pub mod host_call;
 pub mod host_dll;
 pub mod kernel;
 pub mod loader;
@@ -23,3 +24,5 @@ pub use platform::Platform;
 
 #[cfg(test)]
 mod tests_host_dll;
+#[cfg(test)]
+mod tests_host_override;

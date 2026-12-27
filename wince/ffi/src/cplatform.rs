@@ -34,8 +34,10 @@ pub type EmitFn = unsafe extern "C" fn(*mut c_void, *const c_char, usize);
 pub type WaveOpenFn = unsafe extern "C" fn(*mut c_void, u32, u32, u32);
 pub type WaveWriteFn = unsafe extern "C" fn(*mut c_void, u32, *const u8, usize);
 pub type WaveIdFn = unsafe extern "C" fn(*mut c_void, u32);
-/// (user, dll, dll_len, name, name_len, args[HOST_CALL_ARGS], out[2]) -> HOST_CALL_*.
-pub type HostCallFn = unsafe extern "C" fn(*mut c_void, *const c_char, usize, *const c_char, usize, *const u32, *mut u32) -> i32;
+/// (user, call id, dll, dll_len, name, name_len, args[HOST_CALL_ARGS], out[2]) -> HOST_CALL_*.
+pub type HostCallFn = unsafe extern "C" fn(*mut c_void, u32, *const c_char, usize, *const c_char, usize, *const u32, *mut u32) -> i32;
+/// (user, call id, value): the value of a pending call's ctx.next().
+pub type HostNextFn = unsafe extern "C" fn(*mut c_void, u32, u32);
 
 /// Layout must match `WcePlatform` in include/wince.h field for field.
 #[repr(C)]
@@ -77,6 +79,7 @@ pub struct WcePlatform {
     // Appended after wave_close (older embedders that zero-initialise the struct get no plugin host DLLs). Not used
     // by CPlatform: wce_emu_new hands it to the emulator as its HostDlls (chostdll.rs).
     pub host_call: Option<HostCallFn>,
+    pub host_next: Option<HostNextFn>,
 }
 
 /// `Platform` over a copied `WcePlatform`. The embedder guarantees `user` stays valid and that the callbacks honour

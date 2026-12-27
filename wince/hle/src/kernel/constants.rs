@@ -40,6 +40,24 @@ pub const SH_CURPROC: u32 = 2;
 pub const CURRENT_THREAD_HANDLE: u32 = SYS_HANDLE_BASE + SH_CURTHREAD;
 pub const CURRENT_PROCESS_HANDLE: u32 = SYS_HANDLE_BASE + SH_CURPROC;
 
+// ── Implicit kernel calls (psyscall.h, ARM) ──
+/// PRIV_IMPLICIT_CALL(hid, mid) = FIRST_METHOD - ((hid << HANDLE_SHIFT) | mid) * APICALL_SCALE;
+/// METHOD_CALL(mid) = FIRST_METHOD + mid * APICALL_SCALE.
+pub const FIRST_METHOD: u32 = 0xF001_0000;
+pub const APICALL_SCALE: u32 = 4;
+pub const HANDLE_SHIFT: u32 = 8;
+pub const METHOD_MASK: u32 = 0x00FF;
+pub const HANDLE_MASK: u32 = 0x003F;
+/// First page of the implicit call range (its lowest address is hid HANDLE_MASK, method METHOD_MASK).
+pub const IMPLICIT_CALL_PAGE: u32 = (FIRST_METHOD - (((HANDLE_MASK << HANDLE_SHIFT) | METHOD_MASK) * APICALL_SCALE)) & !0xFFF;
+/// End of the METHOD_CALL range (exclusive): the page that starts at FIRST_METHOD.
+pub const METHOD_CALL_END: u32 = FIRST_METHOD + 0x1000;
+/// kfuncs.h: SH_WIN32, the kernel's Win32 API set.
+pub const SH_WIN32: u32 = 0;
+/// psyscall.h: methods 0 and 1 of every handle API set, then ID_HCALL0 = 2 for the set's own methods.
+pub const ID_ALLHANDLE_FREE: u32 = 0;
+pub const ID_HCALL0: u32 = 2;
+
 /// The single emulated process id.
 pub const PROCESS_ID: u32 = 0x0000_0E42;
 /// First handle value (handles step by 4 and are never reused).

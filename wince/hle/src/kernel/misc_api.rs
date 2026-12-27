@@ -1,4 +1,4 @@
-//! Debug output, process creation (unsupported: one process) and the SEH helpers.
+//! Debug output, process creation (unsupported: one process) and exit, and the SEH helpers.
 
 use super::constants::*;
 use crate::api::{ApiCall, ApiResult, ApiTable};
@@ -13,6 +13,8 @@ pub fn register(t: &mut ApiTable) {
     const D: &str = "coredll.dll";
     t.def(D, "OutputDebugStringW", output_debug_string);
     t.def(D, "CreateProcessW", create_process);
+    t.def(D, "TerminateProcess", terminate_process);
+    t.def(D, "GetExitCodeProcess", get_exit_code_process);
     t.def(D, "ShellExecuteEx", shell_execute_ex);
     t.def(D, "_XcptFilter", xcpt_filter);
     t.def(D, "__C_specific_handler", c_specific_handler);
@@ -35,6 +37,33 @@ fn create_process(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {
     emu.log(LogLevel::Warn, "kernel", &format!("CreateProcessW(\"{app}\", \"{cmd}\") is not supported"));
     c.set_last_error(emu, ERROR_FILE_NOT_FOUND);
     ApiResult::Ret(0)
+}
+
+/// The emulated process: GetCurrentProcess()'s pseudo handle, or its id (a CE 5 process id is its handle).
+fn is_own_process(h: u32) -> bool {
+    h == CURRENT_PROCESS_HANDLE || h == PROCESS_ID
+}
+
+/// TerminateProcess(hProcess, uExitCode): only the emulated process exists, so this ends it.
+fn terminate_process(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {
+    let (h, code) = (c.arg(emu, 0), c.arg(emu, 1));
+    if !is_own_process(h) {
+        c.set_last_error(emu, ERROR_INVALID_HANDLE);
+        return ApiResult::Ret(0);
+    }
+    super::exit_process(emu, code);
+    ApiResult::NoReturn
+}
+
+/// GetExitCodeProcess(hProcess, lpExitCode): the caller's own process is still running.
+fn get_exit_code_process(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {
+    let (h, out) = (c.arg(emu, 0), c.arg(emu, 1));
+    if !is_own_process(h) || out == 0 {
+        c.set_last_error(emu, if out == 0 { ERROR_INVALID_PARAMETER } else { ERROR_INVALID_HANDLE });
+        return ApiResult::Ret(0);
+    }
+    mem::w32(emu, out, STILL_ACTIVE);
+    ApiResult::Ret(1)
 }
 
 fn shell_execute_ex(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {

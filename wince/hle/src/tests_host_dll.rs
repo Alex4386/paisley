@@ -2,7 +2,7 @@
 //! plugin DLL: RegisterDevice -> XXX_Init, CreateFileW -> XXX_Open, DeviceIoControl -> XXX_IOControl, ...
 
 use crate::config_json::parse_config;
-use crate::host_dll::{GuestMem, HOST_CALL_ARGS, HostCallResult, HostDllKind, HostDlls, base64_decode, base64_encode};
+use crate::host_dll::{GuestMem, HOST_CALL_ARGS, HostCallResult, HostCallStatus, HostDllKind, HostDlls, base64_decode, base64_encode};
 use crate::kernel::tests::util::{api, host_thread, map, ret};
 use crate::mem;
 use crate::testing::fake_emu;
@@ -25,9 +25,15 @@ struct OemDev {
 }
 
 impl HostDlls for OemDev {
-    fn call(&mut self, dll: &str, name: &str, args: &[u32; HOST_CALL_ARGS], mem: &mut dyn GuestMem) -> Option<HostCallResult> {
+    fn call(&self, _id: u32, dll: &str, name: &str, args: &[u32; HOST_CALL_ARGS], mem: &mut dyn GuestMem) -> HostCallStatus {
         assert_eq!(dll, "oemdev.dll");
         self.calls.borrow_mut().push(name.to_string());
+        self.run(name, args, mem).map_or(HostCallStatus::Missing, HostCallStatus::Done)
+    }
+}
+
+impl OemDev {
+    fn run(&self, name: &str, args: &[u32; HOST_CALL_ARGS], mem: &mut dyn GuestMem) -> Option<HostCallResult> {
         let ok = |ret| Some(HostCallResult { ret, last_error: None });
         match name {
             "OEM_Init" => ok(0x100),
@@ -70,8 +76,10 @@ fn parses_both_forms() {
     let cfg = parse_config(format!(r#"{{"hostDlls":[{{"name":"oem.dll","image":"{img}"}},{{"name":"x","exports":["A","B"]}}]}}"#).as_bytes()).unwrap();
     assert_eq!(cfg.host_dlls[0].kind, HostDllKind::Image(b"MZ\x90\x00rest".to_vec()));
     assert_eq!(cfg.host_dlls[1].name, "x.dll");
+    // A plugin may take the place of built-in exports.
+    assert!(parse_config(br#"{"hostDlls":[{"name":"coredll","exports":["Sleep"]}]}"#).is_ok());
     for bad in [
-        r#"{"hostDlls":[{"name":"coredll.dll","exports":[]}]}"#,
+        r#"{"hostDlls":[{"name":"coredll.dll","image":"TVo="}]}"#,
         r#"{"hostDlls":[{"name":"a.dll"}]}"#,
         r#"{"hostDlls":[{"name":"a.dll","image":"TVo=","exports":[]}]}"#,
         r#"{"hostDlls":[{"name":"a.dll","image":"AAAA"}]}"#,

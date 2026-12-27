@@ -22,6 +22,7 @@ OPTIONS:
   --profile-pc N           Sample the guest PC every N instructions; print the share per module
   --trace-api              Log every HLE API call (slow; needs --log-level debug)
   --trace-from N           Like --trace-api, but only once N guest instructions have run
+  --backtrace-api NAME     Log the guest backtrace at every call of the API NAME (repeatable)
   --gps-nmea FILE          Feed NMEA sentences from FILE, one epoch per second
   --tap X,Y@SECONDS        Tap the screen at (X,Y) SECONDS after start (repeatable)
   --screen WxH             Screen size (default: the profile's, else 320x240)
@@ -63,6 +64,7 @@ pub struct Options {
     pub profile_pc: Option<u32>,
     pub trace_api: bool,
     pub trace_from: Option<u64>,
+    pub backtrace_apis: Vec<String>,
     pub gps_nmea: Option<PathBuf>,
     pub taps: Vec<Tap>,
     pub screen: Option<(u32, u32)>,
@@ -88,6 +90,7 @@ impl Default for Options {
             profile_pc: None,
             trace_api: false,
             trace_from: None,
+            backtrace_apis: Vec::new(),
             gps_nmea: None,
             taps: Vec::new(),
             screen: None,
@@ -176,6 +179,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             "--profile-pc" => o.profile_pc = Some(num(flag, &val()?)?),
             "--trace-api" => o.trace_api = true,
             "--trace-from" => o.trace_from = Some(num(flag, &val()?)?),
+            "--backtrace-api" => o.backtrace_apis.push(val()?),
             "--gps-nmea" => o.gps_nmea = Some(PathBuf::from(val()?)),
             "--tap" => o.taps.push(parse_tap(&val()?)?),
             "--screen" => o.screen = Some(parse_screen(&val()?)?),

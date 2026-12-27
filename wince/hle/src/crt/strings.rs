@@ -356,6 +356,8 @@ pub fn register(t: &mut ApiTable) {
     def(t, "wcstok", s_tok::<true>);
     def(t, "_strdup", s_dup::<false>);
     def(t, "_wcsdup", s_dup::<true>);
+    def(t, "_strlwr", s_case::<false, false>);
+    def(t, "_strupr", s_case::<false, true>);
     def(t, "_wcslwr", s_case::<true, false>);
     def(t, "_wcsupr", s_case::<true, true>);
     def(t, "_wcsrev", s_rev::<true>);

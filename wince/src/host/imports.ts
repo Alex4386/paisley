@@ -1,5 +1,5 @@
 /** The "wce_host" import table (ARCHITECTURE.md "WASM ABI" imports), implemented over the worker's services. */
-import { HOST_CALL_ARGS, HOST_MODULE, METRICS_SIZE, RESULT_MISSING } from './constants';
+import { HOST_CALL_ARGS, HOST_CALL_PENDING, HOST_MODULE, METRICS_SIZE, RESULT_MISSING } from './constants';
 import { CancelledError } from '../shared/cancel';
 import { type HostCallOutcome, hostCallCode } from './host-dlls';
 import type { Display } from './display';
@@ -25,7 +25,10 @@ export interface HostServices {
   waveReset(id: number): void;
   waveClose(id: number): void;
   /** Runs a plugin host DLL export (null = not implemented). */
-  hostCall(dll: string, name: string, args: Uint32Array): HostCallOutcome | null;
+  /** A plugin export as call `id`: its result, 'pending' (async), or null if it is not implemented. */
+  hostCall(id: number, dll: string, name: string, args: Uint32Array): HostCallOutcome | 'pending' | null;
+  /** The value of pending call `id`'s ctx.next(). */
+  hostNext(id: number, ret: number): void;
   /** Called when the wasm imports something not in the table. */
   unknownImport(module: string, name: string): void;
 }
@@ -110,15 +113,17 @@ export function buildImports(s: HostServices, mem: () => WasmMem, module?: WebAs
 
     emit: (p, l) => s.emit(str(p, l)),
 
-    host_call: (dp, dl, np, nl, ap, out) => {
+    host_call: (id, dp, dl, np, nl, ap, out) => {
       const args = new Uint32Array(mem().bytes(ap, HOST_CALL_ARGS * 4).buffer);
-      const r = s.hostCall(str(dp, dl), str(np, nl), args);
+      const r = s.hostCall(id >>> 0, str(dp, dl), str(np, nl), args);
       if (!r) return RESULT_MISSING;
+      if (r === 'pending') return HOST_CALL_PENDING;
       // Memory may have grown during the call: write through a fresh view.
       const rec = new Uint32Array([r.ret >>> 0, (r.lastError ?? 0) >>> 0]);
       mem().write(out, new Uint8Array(rec.buffer));
       return hostCallCode(r);
     },
+    host_next: (id, ret) => s.hostNext(id >>> 0, ret >>> 0),
   };
 
   // A JS exception must never unwind through wasm (it would abort the emulator): report it and return a failure.

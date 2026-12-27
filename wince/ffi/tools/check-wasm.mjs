@@ -41,7 +41,8 @@ const IMPORTS = {
   wave_write: [[I, I, I], []],
   wave_reset: [[I], []],
   wave_close: [[I], []],
-  host_call: [[I, I, I, I, I, I], [I]],
+  host_call: [[I, I, I, I, I, I, I], [I]],
+  host_next: [[I, I], []],
 };
 const EXPORTS = {
   wce_alloc: [[I], [I]],
@@ -63,6 +64,10 @@ const EXPORTS = {
   wce_emu_stop: [[I], []],
   wce_guest_read: [[I, I, I], [I]],
   wce_guest_write: [[I, I, I], [I]],
+  wce_emu_guest_read: [[I, I, I, I], [I]],
+  wce_emu_guest_write: [[I, I, I, I], [I]],
+  wce_host_next: [[I], [I]],
+  wce_host_settle: [[I, I, I, I], [I]],
 };
 
 // ── Minimal binary parser for the type, import and export sections (signatures are not in the JS API). ──

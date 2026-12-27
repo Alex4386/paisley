@@ -118,6 +118,8 @@ pub struct ApiDef {
 #[derive(Default)]
 pub struct ApiTable {
     map: HashMap<(&'static str, &'static str), ApiDef>,
+    /// Implementations `replace` took the place of.
+    originals: HashMap<(&'static str, &'static str), ApiDef>,
 }
 
 impl ApiTable {
@@ -125,6 +127,17 @@ impl ApiTable {
     pub fn def(&mut self, dll: &'static str, name: &'static str, func: ApiFn) {
         let prev = self.map.insert((dll, name), ApiDef { dll, name, func });
         assert!(prev.is_none(), "duplicate HLE definition {dll}!{name}");
+    }
+    /// Puts `func` in place of an export (a host DLL plugin over a built-in DLL); the implementation it replaces, if
+    /// any, stays reachable through `original`.
+    pub fn replace(&mut self, dll: &'static str, name: &'static str, func: ApiFn) {
+        if let Some(prev) = self.map.insert((dll, name), ApiDef { dll, name, func }) {
+            self.originals.entry((dll, name)).or_insert(prev);
+        }
+    }
+    /// The implementation `replace` took the place of.
+    pub fn original(&self, dll: &str, name: &str) -> Option<ApiDef> {
+        self.originals.iter().find(|((d, n), _)| *d == dll && *n == name).map(|(_, def)| *def)
     }
     pub fn get(&self, dll: &str, name: &str) -> Option<ApiDef> {
         self.map.get(&(dll, name)).copied().or_else(|| {

@@ -85,13 +85,13 @@ pub fn parse_bitmapinfo(b: &[u8], usage: u32, dc_palette: &[u32]) -> Option<DibI
             if !(bpp == 16 || bpp == 32) {
                 return None;
             }
-            let base = if hs >= 52 { 40 } else { off };
+            let base = BITMAPINFOHEADER_SIZE as usize;
             let m = [u32_at(b, base)?, u32_at(b, base + 4)?, u32_at(b, base + 8)?];
-            if compression == BI_ALPHABITFIELDS || hs >= 56 {
+            if compression == BI_ALPHABITFIELDS || hs >= BITMAPV3INFOHEADER_SIZE {
                 alpha = u32_at(b, base + 12).unwrap_or(0);
             }
-            if hs < 52 {
-                off += if compression == BI_ALPHABITFIELDS { 16 } else { 12 };
+            if hs < BITMAPV2INFOHEADER_SIZE {
+                off = off.max(base + if compression == BI_ALPHABITFIELDS { 16 } else { 12 });
             }
             if m == [0, 0, 0] {
                 if bpp == 16 { MASKS_565 } else { MASKS_888 }

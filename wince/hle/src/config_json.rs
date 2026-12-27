@@ -218,15 +218,17 @@ fn parse_hex(s: &str) -> Result<Vec<u8>, String> {
 fn parse_host_dll(v: &Value) -> Result<HostDll, String> {
     let raw = v.get("name").and_then(Value::as_str).ok_or("every entry needs a \"name\"")?;
     let name = host_dll::normalize_name(raw).ok_or(format!("{raw:?} is not a DLL file name like \"oem.dll\""))?;
-    if crate::loader::modules::hle_dll(&name).is_some() {
-        return Err(format!("{name} is built into the emulator"));
-    }
+    let builtin = host_dll::builtin_name(&name).is_some();
     let kind = match (v.get("image"), v.get("exports")) {
         (None, None) if v.get("wasm").is_some_and(Value::is_string) => HostDllKind::Plugin(Vec::new()),
         (Some(img), None) => {
             let bytes = img.as_str().and_then(host_dll::base64_decode).ok_or(format!("{name}: \"image\" must be base64"))?;
             if !bytes.starts_with(b"MZ") {
                 return Err(format!("{name}: \"image\" is not a DLL (no MZ header)"));
+            }
+            // A plugin may take the place of built-in exports; a file cannot replace a built-in DLL.
+            if builtin {
+                return Err(format!("{name} is built into the emulator: give its exports as a plugin (\"exports\")"));
             }
             HostDllKind::Image(bytes)
         }

@@ -132,6 +132,7 @@ fn run(o: cli::Options) -> i32 {
         (cfg.screen_width, cfg.screen_height) = (w, h);
     }
     cfg.trace_api |= o.trace_api;
+    cfg.backtrace_apis.extend(o.backtrace_apis.iter().cloned());
     let mut emu = Emu::new(Box::new(plat), cfg);
     for (ce, id) in &mounts {
         if !emu.mount(ce, *id) {

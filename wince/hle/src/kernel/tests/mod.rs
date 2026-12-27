@@ -3,6 +3,7 @@
 pub(crate) mod util;
 
 mod audit;
+mod implicit;
 mod mapping;
 mod memory;
 mod sched;

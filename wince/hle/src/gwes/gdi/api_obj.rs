@@ -301,7 +301,16 @@ fn create_dib_section_api(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {
         _ => super::pixfmt::default_palette(),
     };
     let Some(info) = parse_bitmapinfo(&head, usage, &pal) else {
-        emu.log(LogLevel::Warn, "gdi", "CreateDIBSection: unsupported BITMAPINFO");
+        let field = |o: usize, n: usize| head.get(o..o + n).map_or(0, |b| b.iter().rev().fold(0u32, |v, x| v << 8 | *x as u32));
+        let msg = format!(
+            "CreateDIBSection: unsupported BITMAPINFO (size {}, {}x{}, {} bpp, compression {}, usage {usage})",
+            field(0, 4),
+            field(4, 4) as i32,
+            field(8, 4) as i32,
+            field(14, 2),
+            field(16, 4)
+        );
+        emu.log(LogLevel::Warn, "gdi", &msg);
         c.set_last_error(emu, ERROR_INVALID_PARAMETER);
         return ApiResult::Ret(0);
     };

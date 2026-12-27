@@ -2,7 +2,9 @@
  * Host DLLs of the device profile (EmulatorConfig.hostDlls): DLLs a device has that are not part of CE.
  * - image: the DLL file itself (base64). Passed to the emulator, which puts it in \Windows.
  * - exports: JavaScript plugin. Each property is an export, its value the source of a function
- *   `(ctx, a0, a1, ...) => result` called with the guest's argument words.
+ *   `(ctx, a0, a1, ...) => result` called with the guest's argument words. It may be async: the calling guest thread
+ *   waits in the API until its promise settles. A plugin named like a built-in DLL (coredll.dll, ...) takes the place
+ *   of the exports it has; `await ctx.next()` runs the built-in implementation with the same arguments.
  * - wasm: WebAssembly plugin (base64 module). Its exported functions are the DLL's exports.
  * Plugin DLLs are passed to the emulator as export-name lists; calls come back through the host_call import.
  * A profile script (EmulatorConfig.profileScript) adds entries whose exports are functions rather than source text.
@@ -37,9 +39,22 @@ export interface PluginContext {
   data: unknown;
   dll: string;
   name: string;
+  /** Guest memory, also after an await. */
   mem: GuestView;
   setLastError(code: number): void;
   log(text: string): void;
+  /** Runs the built-in implementation of this export with the call's arguments; resolves with its return value. */
+  next(): Promise<number>;
+}
+
+/** What asynchronous plugin calls need from the emulator. */
+export interface HostCallBridge {
+  /** wce_host_next: call `id` awaits the built-in implementation. */
+  next(id: number): void;
+  /** wce_host_settle: call `id` finished. */
+  settle(id: number, o: HostCallOutcome): void;
+  /** Guest memory between steps (wce_emu_guest_read / wce_emu_guest_write). */
+  idle: GuestAccess;
 }
 
 /** What the emulator gets for its config: images as they are, plugins as export-name lists. */
@@ -53,7 +68,14 @@ export type ScriptHostDll =
   | { name: string; image: Uint8Array | ArrayBuffer }
   | { name: string; data?: unknown; exports: Record<string, ExportImpl> };
 
-type Export = (args: Uint32Array, mem: GuestAccess, setError: (code: number) => void) => unknown;
+/** What one call gives an export: guest memory, the call's last error, and ctx.next(). */
+interface CallEnv {
+  mem: GuestAccess;
+  setError(code: number): void;
+  next(): Promise<number>;
+}
+
+type Export = (args: Uint32Array, env: CallEnv) => unknown;
 
 interface Plugin {
   name: string;
@@ -169,8 +191,16 @@ function jsPlugin(name: string, spec: { data?: unknown; exports: Record<string, 
     if (typeof src === 'string' && src.trim() === '') continue;
     const fn = typeof src === 'function' ? src : typeof src === 'string' ? (new Function(`"use strict"; return (${src});`)() as unknown) : null;
     if (typeof fn !== 'function') throw new Error(`${exp} is not a function`);
-    exports.set(exp, (args, mem, setError) => {
-      const ctx: PluginContext = { data, dll: name, name: exp, mem: new GuestView(mem), setLastError: setError, log: (t) => log(`${name}!${exp}: ${t}`) };
+    exports.set(exp, (args, env) => {
+      const ctx: PluginContext = {
+        data,
+        dll: name,
+        name: exp,
+        mem: new GuestView(env.mem),
+        setLastError: env.setError,
+        log: (t) => log(`${name}!${exp}: ${t}`),
+        next: env.next,
+      };
       return (fn as (...a: unknown[]) => unknown)(ctx, ...args);
     });
   }
@@ -221,8 +251,8 @@ function wasmPlugin(name: string, spec: { data?: unknown; wasm: string }, log: (
   const exports = new Map<string, Export>();
   for (const [exp, v] of Object.entries(instance.exports)) {
     if (typeof v !== 'function') continue;
-    exports.set(exp, (args, mem, setError) => {
-      cur = { mem, setError };
+    exports.set(exp, (args, env) => {
+      cur = { mem: env.mem, setError: (code) => env.setError(code) };
       try {
         return (v as (...a: number[]) => unknown)(...Array.from(args, (a) => a | 0));
       } finally {
@@ -237,6 +267,16 @@ function wasmPlugin(name: string, spec: { data?: unknown; wasm: string }, log: (
 export class HostDllSet {
   private readonly plugins = new Map<string, Plugin>();
   readonly config: RustHostDll[] = [];
+  private bridge: HostCallBridge | null = null;
+  /** Guest memory of the host_call / host_next in progress, innermost last. */
+  private readonly active: GuestAccess[] = [];
+  /** Resolvers of each pending call's ctx.next() promises, oldest first. */
+  private readonly waiting = new Map<number, ((ret: number) => void)[]>();
+  /** Guest memory as a plugin sees it: the running call's, else (after an await) the idle emulator's. */
+  private readonly guest: GuestAccess = {
+    read: (a, n) => (this.active.at(-1) ?? this.bridge?.idle)?.read(a, n) ?? null,
+    write: (a, d) => (this.active.at(-1) ?? this.bridge?.idle)?.write(a, d) ?? false,
+  };
 
   /**
    * The config's entries plus the profile script's (a script entry replaces a config entry of the same name). A
@@ -282,18 +322,69 @@ export class HostDllSet {
     }
   }
 
-  /** Runs a plugin export; null if it is not implemented. A throwing export fails with ERROR_GEN_FAILURE. */
-  call(dll: string, name: string, args: Uint32Array, mem: GuestAccess): HostCallOutcome | null {
+  /** Connects asynchronous calls to the emulator (without it, an async export fails). */
+  attach(bridge: HostCallBridge | null): void {
+    this.bridge = bridge;
+    this.waiting.clear();
+  }
+
+  /**
+   * Runs a plugin export as call `id`: its result, 'pending' when it is async (it settles through the bridge), or
+   * null if it is not implemented. A throwing export fails with ERROR_GEN_FAILURE.
+   */
+  call(id: number, dll: string, name: string, args: Uint32Array, mem: GuestAccess): HostCallOutcome | 'pending' | null {
     const fn = this.plugins.get(dll)?.exports.get(name);
     if (!fn) return null;
     let lastError: number | undefined;
-    try {
-      return toOutcome(fn(args, mem, (code) => (lastError = code >>> 0)), lastError);
-    } catch (e) {
-      this.log(3, `${dll}!${name} threw: ${(e as Error).message ?? e}`);
+    const fail = (e: unknown): HostCallOutcome => {
+      this.log(3, `${dll}!${name} threw: ${(e as Error)?.message ?? e}`);
       return { ret: 0, lastError: ERROR_GEN_FAILURE };
+    };
+    this.active.push(mem);
+    try {
+      const r = fn(args, { mem: this.guest, setError: (code) => (lastError = code >>> 0), next: () => this.next(id) });
+      if (!isThenable(r)) return toOutcome(r, lastError);
+      const bridge = this.bridge;
+      if (!bridge) return fail(new Error('async exports need the emulator'));
+      Promise.resolve(r).then(
+        (v) => bridge.settle(id, toOutcome(v, lastError)),
+        (e) => bridge.settle(id, fail(e)),
+      );
+      return 'pending';
+    } catch (e) {
+      return fail(e);
+    } finally {
+      this.active.pop();
     }
   }
+
+  /** host_next: the value of call `id`'s oldest ctx.next(). */
+  resolveNext(id: number, ret: number, mem: GuestAccess): void {
+    const q = this.waiting.get(id);
+    const resolve = q?.shift();
+    if (q && q.length === 0) this.waiting.delete(id);
+    this.active.push(mem);
+    try {
+      resolve?.(ret >>> 0);
+    } finally {
+      this.active.pop();
+    }
+  }
+
+  private next(id: number): Promise<number> {
+    const bridge = this.bridge;
+    if (!bridge) return Promise.reject(new Error('ctx.next() needs the emulator'));
+    return new Promise((resolve) => {
+      const q = this.waiting.get(id) ?? [];
+      q.push(resolve);
+      this.waiting.set(id, q);
+      bridge.next(id);
+    });
+  }
+}
+
+function isThenable(v: unknown): v is PromiseLike<unknown> {
+  return typeof (v as { then?: unknown } | null)?.then === 'function';
 }
 
 /** host_call's return value for an outcome. */

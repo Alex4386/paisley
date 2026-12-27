@@ -219,5 +219,6 @@ pub fn wasm_platform() -> WasmPlatform {
         wave_close: Some(a_wave_close),
         // Plugin host DLLs reach JS through wasm_hostdll.rs instead.
         host_call: None,
+        host_next: None,
     })
 }

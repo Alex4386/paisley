@@ -36,6 +36,7 @@ fn create_file_for_mapping(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {
     let path = mem::wstr(emu, name_ptr, Some(260));
     let write = access & GENERIC_WRITE != 0;
     let Some(file) = crate::fs::open_file(emu, &path, write) else {
+        emu.log(crate::platform::LogLevel::Debug, "kernel", &format!("CreateFileForMappingW(\"{path}\"): cannot open"));
         c.set_last_error(emu, ERROR_FILE_NOT_FOUND);
         return ApiResult::Ret(INVALID_HANDLE_VALUE);
     };

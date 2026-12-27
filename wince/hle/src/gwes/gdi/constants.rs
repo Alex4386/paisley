@@ -100,6 +100,11 @@ pub const DIB_RGB_COLORS: u32 = 0;
 pub const DIB_PAL_COLORS: u32 = 1;
 pub const BITMAPCOREHEADER_SIZE: u32 = 12;
 pub const BITMAPINFOHEADER_SIZE: u32 = 40;
+/// BITMAPV2INFOHEADER (RGB masks inside the header) and BITMAPV3INFOHEADER (plus alpha). BI_BITFIELDS masks are
+/// always at offset BITMAPINFOHEADER_SIZE: inside a V2+ header, else in bmiColors, which CE's GDI reads there
+/// whatever a smaller biSize says.
+pub const BITMAPV2INFOHEADER_SIZE: u32 = 52;
+pub const BITMAPV3INFOHEADER_SIZE: u32 = 56;
 pub const BITMAPFILEHEADER_SIZE: usize = 14;
 /// "BM"
 pub const BMP_SIGNATURE: u16 = 0x4D42;

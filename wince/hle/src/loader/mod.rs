@@ -177,6 +177,9 @@ pub fn api_for_thunk(emu: &Emu, addr: u32) -> Option<ApiDef> {
     thunks::api_for_thunk(emu, addr)
 }
 
+/// The fallback for an export with no HLE implementation: logs once and returns 0.
+pub use thunks::unimplemented;
+
 /// The resource entry for FindResourceW: hmod 0 = the exe.
 fn find_resource_entry(emu: &Emu, hmod: u32, ty: &ResId, name: &ResId) -> Result<(u32, resources::ResEntry), u32> {
     let h = if hmod == 0 { emu.loader.exe.unwrap_or(0) } else { hmod };

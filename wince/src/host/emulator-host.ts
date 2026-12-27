@@ -145,9 +145,13 @@ export class EmulatorHost {
         waveWrite: (id, pcm) => this.post({ type: 'wave', op: 'data', id, pcm: pcm.buffer as ArrayBuffer }, [pcm.buffer as ArrayBuffer]),
         waveReset: (id) => this.post({ type: 'wave', op: 'reset', id }),
         waveClose: (id) => this.post({ type: 'wave', op: 'close', id }),
-        hostCall: (dll, name, args) => {
+        hostCall: (id, dll, name, args) => {
           const a = api!;
-          return this.hostDlls?.call(dll, name, args, { read: (p, n) => a.guestRead(p, n), write: (p, d) => a.guestWrite(p, d) }) ?? null;
+          return this.hostDlls?.call(id, dll, name, args, { read: (p, n) => a.guestRead(p, n), write: (p, d) => a.guestWrite(p, d) }) ?? null;
+        },
+        hostNext: (id, ret) => {
+          const a = api!;
+          this.hostDlls?.resolveNext(id, ret, { read: (p, n) => a.guestRead(p, n), write: (p, d) => a.guestWrite(p, d) });
         },
         unknownImport: (m, n) => this.log(3, SOURCE, `wince.wasm called unknown import ${m}.${n} (ABI mismatch?)`),
       },
@@ -230,6 +234,18 @@ export class EmulatorHost {
     const emu = api.newEmu(JSON.stringify({ ...plain, hostDlls: this.hostDlls.config }));
     if (!emu) throw new Error('wce_emu_new failed (invalid configuration?)');
     this.emu = emu;
+    // Async plugin exports report to this emulator; each report wakes the loop (the calling thread waits for it).
+    this.hostDlls.attach({
+      next: (id) => {
+        api.x.wce_host_next(id);
+        this.loop.kick();
+      },
+      settle: (id, o) => {
+        api.x.wce_host_settle(id, o.ret >>> 0, (o.lastError ?? 0) >>> 0, o.lastError === undefined ? 0 : 1);
+        this.loop.kick();
+      },
+      idle: { read: (p, n) => api.emuGuestRead(emu, p, n), write: (p, d) => api.emuGuestWrite(emu, p, d) },
+    });
     this.configDirty = false;
     this.ranBefore = false;
     for (const m of this.registry.all()) {

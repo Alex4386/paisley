@@ -23,6 +23,8 @@ export const HOST_CALL_ARGS = 8;
 export const HOST_CALL_OK = 0;
 /** The out record's second word is the thread's new last error. */
 export const HOST_CALL_SET_ERROR = 1;
+/** The export is asynchronous: it reports with wce_host_next / wce_host_settle. */
+export const HOST_CALL_PENDING = 2;
 /** ERROR_GEN_FAILURE: the last error of a plugin export that threw. */
 export const ERROR_GEN_FAILURE = 31;
 /** Import module of WebAssembly plugin DLLs. */

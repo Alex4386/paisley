@@ -61,7 +61,7 @@ pub unsafe extern "C" fn wce_emu_new(platform: *const WcePlatform, config_json: 
     match ops::new_emu(Box::new(CPlatform::new(*t)), cfg) {
         Some(mut e) => {
             if let Some(f) = t.host_call {
-                e.set_host_dlls(Box::new(CHostDlls::new(f, t.user)));
+                e.set_host_dlls(Box::new(CHostDlls::new(f, t.host_next, t.user)));
             }
             Box::into_raw(Box::new(WceEmu { state: Cell::new(State::Ready), emu: UnsafeCell::new(e) }))
         }

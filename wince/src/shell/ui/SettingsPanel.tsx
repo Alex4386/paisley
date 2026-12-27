@@ -104,7 +104,7 @@ export function SettingsPanel({ ctrl }: { ctrl: ShellController }) {
 
       <Section
         title="Host DLLs"
-        description="DLLs the device has that are not part of Windows CE: the DLL file itself, or a JavaScript/WebAssembly plugin implementing its exports (stream drivers load through RegisterDevice)."
+        description="DLLs the device has that are not part of Windows CE: the DLL file itself, or a JavaScript/WebAssembly plugin implementing its exports (stream drivers load through RegisterDevice). A plugin named like a built-in DLL (coredll.dll) replaces the functions it implements; an async one reaches the built-in function with await ctx.next()."
       >
         <HostDllsEditor ctrl={ctrl} />
       </Section>

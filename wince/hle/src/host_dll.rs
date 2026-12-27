@@ -1,17 +1,18 @@
 //! Host DLLs: DLLs a device has that are not part of CE (OEM drivers and libraries in its ROM), supplied by the
 //! device profile (Config::host_dlls) in one of two forms:
 //! - Image: the real DLL file. It is placed in \Windows at startup and loads like any other DLL.
-//! - Plugin: exports implemented by the embedder (JavaScript or WebAssembly functions in the browser host). The loader
-//!   falls back to such a DLL when the name is not found on disk, as a pseudo-module whose exports are thunks that
-//!   call `HostDlls::call` synchronously.
+//! - Plugin: exports implemented by the embedder (JavaScript or WebAssembly functions). The loader falls back to such
+//!   a DLL when the name is not found on disk, as a pseudo-module whose exports call `HostDlls::call`
+//!   (host_call.rs). A plugin named like a built-in DLL (coredll.dll, ...) instead takes the place of the exports it
+//!   implements; the rest stay built in, and the plugin reaches the built-in implementation with `ctx.next()`.
 
-use crate::api::{ApiCall, ApiResult, ApiTable};
+use crate::api::ApiTable;
 use crate::emu::Emu;
 use crate::mem;
 use crate::platform::LogLevel;
+use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
 
-/// ERROR_PROC_NOT_FOUND: the host does not implement the export.
-const ERROR_PROC_NOT_FOUND: u32 = 127;
 /// Words passed to a plugin export: R0..R3 and the first stack words (the callee's arity is unknown).
 pub const HOST_CALL_ARGS: usize = 8;
 const LOG_SRC: &str = "hostdll";
@@ -44,11 +45,74 @@ pub struct HostCallResult {
     pub last_error: Option<u32>,
 }
 
+/// How a plugin export call started.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostCallStatus {
+    /// The host does not implement the export.
+    Missing,
+    /// The export returned at once.
+    Done(HostCallResult),
+    /// The export is asynchronous (it returned a promise): the host reports what it does with `HostEvent`s.
+    Pending,
+}
+
+/// What a pending (asynchronous) plugin call did, in order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostEvent {
+    /// It called `ctx.next()`: run the built-in implementation and hand its value back with `HostDlls::next_result`.
+    Next,
+    /// It finished.
+    Settled(HostCallResult),
+}
+
 /// Runs plugin exports (set with `Emu::set_host_dlls`). Separate from Platform so a call can use guest memory, which
-/// may page in mapped files through the Platform, while it runs.
+/// may page in mapped files through the Platform, while it runs. Calls may nest: `ctx.next()` can run guest code
+/// that calls a plugin export again.
 pub trait HostDlls {
-    /// Runs export `name` of plugin DLL `dll` synchronously. None if the host does not implement it.
-    fn call(&mut self, dll: &str, name: &str, args: &[u32; HOST_CALL_ARGS], mem: &mut dyn GuestMem) -> Option<HostCallResult>;
+    /// Starts export `name` of plugin DLL `dll` as call `id` (unique for the process) and runs it until it returns or,
+    /// for an asynchronous export, until it waits.
+    fn call(&self, id: u32, dll: &str, name: &str, args: &[u32; HOST_CALL_ARGS], mem: &mut dyn GuestMem) -> HostCallStatus;
+    /// Gives pending call `id` the value of its `ctx.next()`. The host may run the plugin on from here, so `mem` is
+    /// reachable while this runs.
+    fn next_result(&self, _id: u32, _ret: u32, _mem: &mut dyn GuestMem) {}
+    /// Takes the oldest event of pending call `id`.
+    fn take_event(&self, _id: u32) -> Option<HostEvent> {
+        None
+    }
+    /// True if pending call `id` has an event.
+    fn has_event(&self, _id: u32) -> bool {
+        false
+    }
+    /// Pending call `id` ended without its plugin (the built-in implementation ended the thread): drop its events.
+    fn forget(&self, _id: u32) {}
+}
+
+/// Events of pending plugin calls, for HostDlls implementations whose host reports them through exported functions
+/// (wce_host_next / wce_host_settle).
+#[derive(Default)]
+pub struct HostMailbox {
+    events: RefCell<HashMap<u32, VecDeque<HostEvent>>>,
+}
+
+impl HostMailbox {
+    pub fn push(&self, id: u32, e: HostEvent) {
+        self.events.borrow_mut().entry(id).or_default().push_back(e);
+    }
+    pub fn take(&self, id: u32) -> Option<HostEvent> {
+        let mut m = self.events.borrow_mut();
+        let q = m.get_mut(&id)?;
+        let e = q.pop_front();
+        if q.is_empty() {
+            m.remove(&id);
+        }
+        e
+    }
+    pub fn has(&self, id: u32) -> bool {
+        self.events.borrow().contains_key(&id)
+    }
+    pub fn forget(&self, id: u32) {
+        self.events.borrow_mut().remove(&id);
+    }
 }
 
 /// Normalizes a DLL file name: lower-case, ".dll" added when there is no extension. None if it is not a bare name.
@@ -64,15 +128,27 @@ fn intern(s: &str) -> &'static str {
     Box::leak(s.to_string().into_boxed_str())
 }
 
-/// Registers every plugin export; returns the interned names of the plugin DLLs (the loader's fallback list).
+/// The built-in DLL (HLE or redistributable) a host DLL name stands for, if any.
+pub fn builtin_name(name: &str) -> Option<&'static str> {
+    crate::loader::modules::hle_dll(name).or_else(|| crate::loader::modules::builtin_dll(name))
+}
+
+/// Registers every plugin export; returns the interned names of the plugin DLLs the loader falls back to. A plugin
+/// over a built-in DLL is not one of them: its exports take the place of the built-in ones.
 pub fn register(t: &mut ApiTable, dlls: &[HostDll]) -> Vec<&'static str> {
     let mut names = Vec::new();
     for d in dlls {
         let HostDllKind::Plugin(exports) = &d.kind else { continue };
+        if let Some(dll) = builtin_name(&d.name) {
+            for e in exports {
+                t.replace(dll, intern(e), crate::host_call::call);
+            }
+            continue;
+        }
         let dll = intern(&d.name);
         for e in exports {
             if t.get(dll, e).is_none() {
-                t.def(dll, intern(e), call);
+                t.def(dll, intern(e), crate::host_call::call);
             }
         }
         names.push(dll);
@@ -81,54 +157,35 @@ pub fn register(t: &mut ApiTable, dlls: &[HostDll]) -> Vec<&'static str> {
 }
 
 /// Guest memory over the emulator (no fault side effects).
-struct EmuMem<'a> {
-    emu: &'a mut Emu,
+pub(crate) struct EmuMem<'a> {
+    pub emu: &'a mut Emu,
 }
 
 impl GuestMem for EmuMem<'_> {
     fn read(&mut self, addr: u32, out: &mut [u8]) -> bool {
-        if !mem::is_accessible(self.emu, addr, out.len(), false) {
-            return false;
-        }
-        mem::read_into(self.emu, addr, out);
-        true
+        read_guest(self.emu, addr, out)
     }
     fn write(&mut self, addr: u32, data: &[u8]) -> bool {
-        if !mem::is_accessible(self.emu, addr, data.len(), true) {
-            return false;
-        }
-        mem::write(self.emu, addr, data);
-        true
+        write_guest(self.emu, addr, data)
     }
 }
 
-/// The handler of every plugin export.
-fn call(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {
-    let mut args = [0u32; HOST_CALL_ARGS];
-    for (i, a) in args.iter_mut().enumerate() {
-        *a = c.arg(emu, i);
+/// Copies guest memory for a host (a plugin between calls); false if any byte is unmapped. No fault side effects.
+pub fn read_guest(emu: &mut Emu, addr: u32, out: &mut [u8]) -> bool {
+    if !mem::is_accessible(emu, addr, out.len(), false) {
+        return false;
     }
-    let r = match emu.host_dlls.take() {
-        Some(mut host) => {
-            let r = host.call(c.dll, c.name, &args, &mut EmuMem { emu });
-            emu.host_dlls = Some(host);
-            r
-        }
-        None => None,
-    };
-    match r {
-        Some(r) => {
-            if let Some(e) = r.last_error {
-                c.set_last_error(emu, e);
-            }
-            ApiResult::Ret(r.ret)
-        }
-        None => {
-            emu.log(LogLevel::Warn, LOG_SRC, &format!("{}!{} is not implemented by the host", c.dll, c.name));
-            c.set_last_error(emu, ERROR_PROC_NOT_FOUND);
-            ApiResult::Ret(0)
-        }
+    mem::read_into(emu, addr, out);
+    true
+}
+
+/// Writes guest memory for a host; false if any byte is unmapped or read-only. No fault side effects.
+pub fn write_guest(emu: &mut Emu, addr: u32, data: &[u8]) -> bool {
+    if !mem::is_accessible(emu, addr, data.len(), true) {
+        return false;
     }
+    mem::write(emu, addr, data);
+    true
 }
 
 /// Puts the image-form host DLLs into \Windows (called once the file system exists).

@@ -79,7 +79,9 @@ The browser runs the emulator in a dedicated worker. Mounted folders arrive as `
 | `0x00200000–0x0FFFFFFF` | heap, VirtualAlloc, thread stacks, contiguous allocations (kernel) |
 | `0x10000000–0x3FFFFFFF` | guest DLLs (loader, 64 KiB aligned, relocated) |
 | `0x40000000–0xEFFFFFFF` | memory-mapped file views (kernel, lazily paged) |
-| `0xF0000000–0xF00FFFFF` | HLE thunks, 4 bytes apart, pages flagged `PTE_TRAP` (loader) |
+| `0xF0000000–0xF0010FFF` | CE implicit kernel calls (`PRIV_IMPLICIT_CALL(hid, mid)`, psyscall.h), `PTE_TRAP` (kernel/implicit.rs) |
+| `0xF0020000–0xF00EFFFF` | HLE thunks, 4 bytes apart, pages flagged `PTE_TRAP` (loader) |
+| `0xF00F0000–0xF00FFFFF` | fake HMODULEs of HLE DLLs (never mapped) |
 | `0xF0100000–0xF010FFFF` | kernel-internal trap addresses (callback return, thread exit) |
 | `0xFFFFC000–0xFFFFCFFF` | KData page: `[0xFFFFC800]` = TLS array of the current thread, `[0xFFFFC808]` = thread id, `[0xFFFFC80C]` = process id |
 
@@ -117,12 +119,14 @@ void    wce_emu_set_gps_fix(WceEmu *, int has_fix, double time_ms, double lat, d
                             double speed, double heading, double accuracy, int satellites);
 int     wce_emu_list(WceEmu *, const char *ce_path, char *out_json, size_t cap); /* -1 missing, else bytes needed */
 void    wce_emu_stop(WceEmu *);
-int     wce_guest_read(uint32_t addr, uint8_t *buf, size_t len);         /* inside host_call only */
+int     wce_guest_read(uint32_t addr, uint8_t *buf, size_t len);         /* inside host_call / host_next only */
 int     wce_guest_write(uint32_t addr, const uint8_t *buf, size_t len);  /* 1 = done, 0 = unmapped */
+int32_t wce_host_next(uint32_t id);                                      /* async plugin call: ctx.next() */
+int32_t wce_host_settle(uint32_t id, uint32_t ret, uint32_t last_error, int32_t set_error); /* ... finished */
 ```
 
-Plugin host DLLs reach a native embedder through `WcePlatform.host_call` (same contract as the wasm `host_call`
-import below; NULL = none), with guest memory through `wce_guest_read` / `wce_guest_write` (`ffi/src/chostdll.rs`).
+Plugin host DLLs reach a native embedder through `WcePlatform.host_call` and `host_next` (same contract as the wasm
+imports below; NULL = none), with guest memory through `wce_guest_read` / `wce_guest_write` (`ffi/src/chostdll.rs`).
 
 ## WASM ABI (wince_ffi.wasm <-> wince/src/host)
 
@@ -142,7 +146,11 @@ import below; NULL = none), with guest memory through `wce_guest_read` / `wce_gu
 - `wce_emu_stop(emu)`
 - `wce_emu_free(emu)`
 - `wce_guest_read(addr, ptr, len) -> i32` / `wce_guest_write(addr, ptr, len) -> i32`: guest memory, valid only
-  inside `host_call`. 1 = done, 0 = unmapped (or read-only).
+  inside `host_call` / `host_next`. 1 = done, 0 = unmapped (or read-only).
+- `wce_emu_guest_read(emu, addr, ptr, len) -> i32` / `wce_emu_guest_write(emu, addr, ptr, len) -> i32`: the same
+  between steps (an async plugin export's code after an await); 0 while the emulator runs.
+- `wce_host_next(id) -> i32` / `wce_host_settle(id, ret, last_error, set_error) -> i32`: what a pending (async)
+  plugin call did: it awaits `ctx.next()`, or it finished.
 - `memory`
 
 **Imports**, from module `"wce_host"`. All strings are UTF-8. "Needed-length" calls return the bytes required. When
@@ -174,7 +182,8 @@ that exceeds the capacity, Rust grows its buffer and calls again.
 | `wave_reset` / `wave_close` | `(id)` | reset drops everything queued or playing |
 | `font_metrics` | `(face_ptr, face_len, height, weight, italic, out_ptr)` | writes 5 i32: ascent, descent, internal_leading, avg_char_width, max_char_width |
 | `font_glyph` | `(face_ptr, face_len, height, weight, italic, ch u32, out_ptr, out_cap) -> i32` | -1 = none; else needed size `20 + w*h`: header 5 i32 (width, height, left, top, advance), then alpha bytes |
-| `host_call` | `(dll_ptr, dll_len, name_ptr, name_len, args_ptr, out_ptr) -> i32` | a plugin host DLL export: args = 8 u32 (R0..R3, then stack words); -1 = not implemented; else writes `u32 ret, u32 last_error` at out, 1 = set last_error, 0 = leave it |
+| `host_call` | `(id, dll_ptr, dll_len, name_ptr, name_len, args_ptr, out_ptr) -> i32` | a plugin host DLL export as call `id`: args = 8 u32 (R0..R3, then stack words); -1 = not implemented; 2 = pending (async: it reports with `wce_host_next` / `wce_host_settle`); else writes `u32 ret, u32 last_error` at out, 1 = set last_error, 0 = leave it |
+| `host_next` | `(id, value)` | the value of pending call `id`'s `ctx.next()` (guest memory is reachable while it runs) |
 | `emit` | `(json_ptr, json_len)` | `{"type":"state","state":"running|exited|crashed|idle","detail"}`, `{"type":"crash","reason","pc","regs":[17],"backtrace":[..]}`, `{"type":"stats","mips","frames","apiCalls"}` |
 
 The config JSON is `EmulatorConfig` from `src/shared/protocol.ts`:
@@ -186,7 +195,18 @@ NMEA outputs; `oemInfo` is the model string SystemParametersInfo(SPI_GETOEMINFO)
 (JavaScript: export name -> function source, called as `(ctx, a0, a1, ...)`) or `{name, data?, wasm}` (a WebAssembly
 module whose function exports are the DLL's exports; imports `env.mem_read/mem_write/set_last_error/data_size/data_read/log`).
 The worker (`src/host/host-dlls.ts`) compiles plugins and passes them to Rust as `{name, exports: [names]}`: the loader
-falls back to such a DLL when the name is not on disk, and each export is a thunk that calls `host_call` synchronously.
+falls back to such a DLL when the name is not on disk, and each export is a thunk that calls `host_call`.
+
+A plugin named like a built-in DLL (`coredll.dll`, `mfcce400.dll`, ...) does not add a module: its exports take the
+place of the built-in ones (imports and GetProcAddress alike), and the rest stay built in. An export may be async: the
+calling guest thread then waits in the API until its promise settles, and `await ctx.next()` runs the built-in
+implementation with the call's arguments (`hle/src/host_call.rs`). The emulator runs it like any API: if it blocks
+(GetMessage on an empty queue, WaitForSingleObject), the thread waits and it runs again when the thread wakes, while
+the plugin only awaits; if it ends the thread (ExitThread), the call ends and its promise never settles. A built-in
+implementation that would hand the thread to guest code (DispatchMessage's window procedure) calls it instead, so the
+value comes back. State a plugin keeps (a window it pretends exists) lives in the plugin: `data`, or a profile
+script's own variables. Example, an OEM shell window a program checks for:
+`{"name": "coredll.dll", "exports": {"FindWindowW": "async (ctx, cls, title) => (cls && ctx.mem.readWString(cls) === 'Main') ? 0x7E570001 : await ctx.next()", "IsWindow": "async (ctx, h) => h === 0x7E570001 ? 1 : await ctx.next()"}}`.
 The native runner also takes `{name, path}` (a file relative to the profile). Stream drivers in any host DLL work through
 the device manager: `RegisterDevice` loads the DLL and calls `XXX_Init`; `CreateFile("XXXn:")` -> `XXX_Open`;
 `ReadFile`/`WriteFile`/`DeviceIoControl` -> `XXX_Read`/`XXX_Write`/`XXX_IOControl`; `CloseHandle` -> `XXX_Close`;

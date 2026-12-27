@@ -164,6 +164,22 @@ pub extern "C" fn wce_emu_step(emu: u32, budget_ms: f64) -> i32 {
     with_emu(emu, RESULT_INVALID, |e| ops::step(e, budget_ms))
 }
 
+/// Copies `len` guest bytes at `addr` to wasm memory at `ptr` between steps (an async plugin export's code after an
+/// await). 1 = done; 0 = unmapped, an invalid handle, or the emulator is running (use wce_guest_read then).
+#[unsafe(no_mangle)]
+pub extern "C" fn wce_emu_guest_read(emu: u32, addr: u32, ptr: u32, len: u32) -> i32 {
+    let Some(out) = bytes_mut(ptr, len) else { return 0 };
+    with_emu(emu, 0, |e| wince_hle::host_dll::read_guest(e, addr, out) as i32)
+}
+
+/// Copies `len` bytes at `ptr` in wasm memory to the guest at `addr` between steps. 1 = done; 0 = unmapped or
+/// read-only, an invalid handle, or the emulator is running.
+#[unsafe(no_mangle)]
+pub extern "C" fn wce_emu_guest_write(emu: u32, addr: u32, ptr: u32, len: u32) -> i32 {
+    let Some(data) = bytes(ptr, len) else { return 0 };
+    with_emu(emu, 0, |e| wince_hle::host_dll::write_guest(e, addr, data) as i32)
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn wce_emu_next_wake(emu: u32) -> f64 {
     with_emu(emu, f64::INFINITY, ops::next_wake)

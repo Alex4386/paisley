@@ -40,10 +40,12 @@ pub const INITIAL_STORAGE_CAP: usize = 4096;
 /// Largest single host read/write (the callbacks return the transferred count as i32).
 pub const MAX_IO_CHUNK: usize = 1 << 30;
 
-/// host_call results (plugin host DLL exports): not implemented; done; done and out[1] is the last error.
+/// host_call results (plugin host DLL exports): not implemented; done; done and out[1] is the last error; still
+/// running (an async export: it reports with wce_host_next / wce_host_settle).
 pub const HOST_CALL_MISSING: i32 = -1;
 pub const HOST_CALL_OK: i32 = 0;
 pub const HOST_CALL_SET_ERROR: i32 = 1;
+pub const HOST_CALL_PENDING: i32 = 2;
 
 /// wce_emu_step clamps its budget to this many ms.
 pub const MAX_STEP_BUDGET_MS: f64 = 10_000.0;

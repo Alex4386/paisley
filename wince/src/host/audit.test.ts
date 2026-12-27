@@ -88,6 +88,10 @@ function fakeExports(script: { run?: () => number; step?: () => number }) {
     wce_emu_free: () => undefined,
     wce_guest_read: () => 0,
     wce_guest_write: () => 0,
+    wce_emu_guest_read: () => 0,
+    wce_emu_guest_write: () => 0,
+    wce_host_next: () => 1,
+    wce_host_settle: () => 1,
   } satisfies WinceExports;
   return { x, frees: () => frees };
 }

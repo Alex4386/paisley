@@ -228,14 +228,16 @@ pub fn read_bitmapinfo(emu: &mut Emu, addr: u32, usage: u32) -> Vec<u8> {
     let bpp = u16::from_le_bytes([head[14], head[15]]) as u32;
     let comp = u32_at(&head, 16).unwrap_or(0);
     let clr = u32_at(&head, 32).unwrap_or(0).min(256) as usize;
+    // A header too small to hold BI_BITFIELDS masks has them in bmiColors, at BITMAPINFOHEADER_SIZE.
     let masks = match comp {
-        BI_BITFIELDS if hs == BITMAPINFOHEADER_SIZE as usize => 12,
-        BI_ALPHABITFIELDS if hs == BITMAPINFOHEADER_SIZE as usize => 16,
+        BI_BITFIELDS if hs < BITMAPV2INFOHEADER_SIZE as usize => 12,
+        BI_ALPHABITFIELDS if hs < BITMAPV2INFOHEADER_SIZE as usize => 16,
         _ => 0,
     };
+    let table = if masks > 0 { hs.max(BITMAPINFOHEADER_SIZE as usize + masks) } else { hs };
     let n = if bpp <= 8 { if clr == 0 || clr > (1 << bpp) { 1usize << bpp } else { clr } } else { clr };
     let entry = if usage == DIB_PAL_COLORS { 2 } else { 4 };
-    mem::read(emu, addr, hs + masks + n * entry)
+    mem::read(emu, addr, table + n * entry)
 }
 
 /// Draws an icon or cursor at (x, y) (logical), scaled to cx x cy (0 = natural size), honouring its mask.

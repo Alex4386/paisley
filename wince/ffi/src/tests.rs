@@ -203,8 +203,8 @@ fn write_needed_nul() {
 
 #[test]
 fn platform_table_layout() {
-    // wince.h: `void *user` plus 32 function pointers (27, then 4 wave_* and host_call appended).
-    assert_eq!(std::mem::size_of::<crate::WcePlatform>(), 33 * std::mem::size_of::<usize>());
+    // wince.h: `void *user` plus 33 function pointers (27, then 4 wave_*, host_call and host_next appended).
+    assert_eq!(std::mem::size_of::<crate::WcePlatform>(), 34 * std::mem::size_of::<usize>());
     assert_eq!(std::mem::align_of::<crate::WcePlatform>(), std::mem::align_of::<usize>());
 }
 

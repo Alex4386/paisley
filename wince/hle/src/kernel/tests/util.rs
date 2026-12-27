@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use wince_core::abi::*;
 
-pub const THUNK_BASE: u32 = 0xF000_0000;
+pub const THUNK_BASE: u32 = crate::loader::constants::THUNK_BASE;
 pub const CODE_BASE: u32 = 0x0001_0000;
 
 thread_local! {

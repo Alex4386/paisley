@@ -8,6 +8,7 @@ mod crash;
 mod handles;
 pub mod heap;
 mod heap_api;
+pub(crate) mod implicit;
 pub mod mapping;
 mod mapping_api;
 mod misc_api;
@@ -87,6 +88,10 @@ pub fn init(emu: &mut Emu) {
     threads::update_kdata(emu);
     let trap = cpu::alloc_frame(emu);
     cpu::set_pte(emu, constants::KTRAP_PAGE, trap | PTE_PRESENT | PTE_TRAP);
+    // Implicit kernel calls (implicit.rs) trap on fetch too; their pages hold no data, so they share one frame.
+    for page in (constants::IMPLICIT_CALL_PAGE..constants::METHOD_CALL_END).step_by(constants::PAGE as usize) {
+        cpu::set_pte(emu, page, trap | PTE_PRESENT | PTE_TRAP);
+    }
     // The process heap is reserved lazily, after the loader has placed the exe.
 }
 

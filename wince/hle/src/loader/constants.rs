@@ -79,8 +79,9 @@ pub const DLL_REGION_START: u32 = 0x1000_0000;
 pub const DLL_REGION_END: u32 = 0x4000_0000;
 /// DLL bases are aligned to the allocation granularity.
 pub const DLL_ALIGN: u32 = 0x0001_0000;
-pub const THUNK_BASE: u32 = 0xF000_0000;
-/// Thunks live in [THUNK_BASE, THUNK_LIMIT); the last 64 KiB of the thunk range holds fake HLE module handles.
+/// Thunks live in [THUNK_BASE, THUNK_LIMIT), above the CE kernel's implicit call addresses
+/// (0xF0000000-0xF0010FFF, kernel/implicit.rs), which guest code jumps to directly.
+pub const THUNK_BASE: u32 = 0xF002_0000;
 pub const THUNK_LIMIT: u32 = 0xF00F_0000;
 pub const THUNK_STRIDE: u32 = 4;
 /// Fake HMODULEs of HLE DLLs: HLE_HANDLE_BASE + index * HLE_HANDLE_STRIDE (never mapped).

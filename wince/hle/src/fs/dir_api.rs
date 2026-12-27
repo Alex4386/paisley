@@ -71,6 +71,9 @@ fn get_file_attributes_w(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {
         Some(st) => ApiResult::Ret(st.attributes),
         None => {
             let e = emu.fs.vfs.missing_error(plat, &comps);
+            if emu.cfg.trace_api {
+                emu.log(crate::platform::LogLevel::Debug, "fs", &format!("GetFileAttributesW(\"{raw}\"): error {e}"));
+            }
             fail(emu, c, e, INVALID_FILE_ATTRIBUTES)
         }
     }

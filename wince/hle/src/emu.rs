@@ -36,6 +36,8 @@ pub struct Config {
     pub gps: gps::GpsConfig,
     /// Log every HLE call (slow).
     pub trace_api: bool,
+    /// Log the guest backtrace whenever an HLE API of one of these names is called (debugging).
+    pub backtrace_apis: Vec<String>,
     /// OEM DLLs of the device (host_dll.rs).
     pub host_dlls: Vec<crate::host_dll::HostDll>,
     /// Binary patches applied to module images as they load (patch.rs).
@@ -49,7 +51,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { screen_width: 320, screen_height: 240, registry_seed: Vec::new(), gps: gps::GpsConfig::default(), trace_api: false, host_dlls: Vec::new(), patches: Vec::new(), oem_info: DEFAULT_OEM_INFO.to_string(), native_mfc: false }
+        Config { screen_width: 320, screen_height: 240, registry_seed: Vec::new(), gps: gps::GpsConfig::default(), trace_api: false, backtrace_apis: Vec::new(), host_dlls: Vec::new(), patches: Vec::new(), oem_info: DEFAULT_OEM_INFO.to_string(), native_mfc: false }
     }
 }
 
@@ -100,8 +102,11 @@ pub struct Emu {
     pub gps: gps::GpsState,
     /// Built-in MFC (mfcce400.dll / olece400.dll) state.
     pub mfc: crate::mfc::MfcState,
-    /// Runs plugin-form Config::host_dlls exports (None: they fail with ERROR_PROC_NOT_FOUND).
-    pub host_dlls: Option<Box<dyn crate::host_dll::HostDlls>>,
+    /// Runs plugin-form Config::host_dlls exports (None: they fail with ERROR_PROC_NOT_FOUND). Shared, since a call
+    /// may nest in another (`ctx.next()` running guest code).
+    pub host_dlls: Option<std::rc::Rc<dyn crate::host_dll::HostDlls>>,
+    /// Plugin calls waiting for their host (async exports).
+    pub host_pending: crate::host_call::HostPending,
 }
 
 impl Emu {
@@ -123,6 +128,7 @@ impl Emu {
             gps: Default::default(),
             mfc: Default::default(),
             host_dlls: None,
+            host_pending: Default::default(),
         };
         emu.loader.host_dlls = host_names;
         kernel::init(&mut emu);
@@ -137,7 +143,7 @@ impl Emu {
 
     /// Installs the implementation of the plugin-form host DLLs.
     pub fn set_host_dlls(&mut self, host: Box<dyn crate::host_dll::HostDlls>) {
-        self.host_dlls = Some(host);
+        self.host_dlls = Some(std::rc::Rc::from(host));
     }
 
     pub fn log(&mut self, level: LogLevel, source: &str, msg: &str) {

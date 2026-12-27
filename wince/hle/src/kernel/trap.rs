@@ -24,8 +24,16 @@ pub fn handle_exit(emu: &mut Emu, tid: ThreadId, exit: u32) {
             emu.kernel.sched.fault_repeat = 0;
             if pc & !(PAGE - 1) == KTRAP_PAGE {
                 kernel_trap(emu, tid, pc);
+            } else if super::implicit::is_kernel_call(pc) {
+                match super::implicit::resolve(emu, pc) {
+                    Ok(def) => dispatch_api(emu, tid, def),
+                    Err(what) => super::crash(emu, &what),
+                }
             } else {
-                dispatch_api(emu, tid, pc);
+                match resolve(emu, pc) {
+                    Some(def) => dispatch_api(emu, tid, def),
+                    None => super::crash(emu, &format!("call to unknown HLE thunk 0x{pc:08x}")),
+                }
             }
         }
         EXIT_FAULT => fault(emu, a0, a1, pc),
@@ -72,11 +80,7 @@ fn fault(emu: &mut Emu, addr: u32, flags: u32, pc: u32) {
     super::crash(emu, &format!("access violation {what} 0x{addr:08x} at pc 0x{pc:08x}{extra}"));
 }
 
-fn dispatch_api(emu: &mut Emu, tid: ThreadId, pc: u32) {
-    let Some(def) = resolve(emu, pc) else {
-        super::crash(emu, &format!("call to unknown HLE thunk 0x{pc:08x}"));
-        return;
-    };
+fn dispatch_api(emu: &mut Emu, tid: ThreadId, def: ApiDef) {
     let (retry, timed_out) = emu.kernel.threads.map.get(&tid).map_or((0, false), |t| (t.retry, t.timed_out));
     let regs = [cpu::reg(emu, 0), cpu::reg(emu, 1), cpu::reg(emu, 2), cpu::reg(emu, 3)];
     let sp = cpu::reg(emu, 13);
@@ -98,6 +102,12 @@ fn dispatch_api(emu: &mut Emu, tid: ThreadId, pc: u32) {
             }
         );
         emu.log(LogLevel::Debug, "api", &msg);
+    }
+    if emu.cfg.backtrace_apis.iter().any(|n| n == def.name) {
+        emu.log(LogLevel::Info, "api", &format!("[{tid:08x}] {}!{} called from:", def.dll, def.name));
+        for line in super::crash::backtrace(emu) {
+            emu.log(LogLevel::Info, "api", &format!("  {line}"));
+        }
     }
     emu.kernel.pending_fault = None;
     emu.kernel.sched.api_calls += 1;
@@ -121,6 +131,16 @@ fn dispatch_api(emu: &mut Emu, tid: ThreadId, pc: u32) {
         return;
     }
     super::threads::switch_to(emu, tid);
+    if emu.cfg.trace_api {
+        let shown = match &res {
+            ApiResult::Ret(v) => format!("0x{v:x}"),
+            ApiResult::Ret64(lo, hi) => format!("0x{hi:x}{lo:08x}"),
+            ApiResult::Void => "void".into(),
+            ApiResult::Block(_) => "blocks".into(),
+            ApiResult::NoReturn => "no return".into(),
+        };
+        emu.log(LogLevel::Debug, "api", &format!("[{tid:08x}]   -> {shown}"));
+    }
     match res {
         ApiResult::Ret(v) => finish(emu, tid, &[v]),
         ApiResult::Ret64(lo, hi) => finish(emu, tid, &[lo, hi]),

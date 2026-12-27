@@ -71,6 +71,19 @@ fn bmp_16bpp_bitfields_565_and_555_default() {
 }
 
 #[test]
+fn bitfields_masks_follow_a_nonstandard_header_size() {
+    // biSize 44 over a 40-byte header and its masks: CE's GDI reads the masks from bmiColors (offset 40) anyway.
+    let mut info = bih(320, 240, 16, BI_BITFIELDS, 0);
+    info[0..4].copy_from_slice(&44u32.to_le_bytes());
+    for m in [0xF800u32, 0x07E0, 0x001F] {
+        info.extend_from_slice(&m.to_le_bytes());
+    }
+    let parsed = parse_bitmapinfo(&info, DIB_RGB_COLORS, &[]).expect("biSize 44 with BI_BITFIELDS");
+    assert_eq!(parsed.masks, [0xF800, 0x07E0, 0x001F]);
+    assert_eq!((parsed.width, parsed.height, parsed.bpp), (320, 240, 16));
+}
+
+#[test]
 fn bmp_32bpp_and_1bpp_and_alphabitfields() {
     let f = bmp_file(&bih(1, 1, 32, BI_RGB, 0), &[0x11, 0x22, 0x33, 0x00]);
     assert_eq!(decode(&f).2, vec![0x112233]);

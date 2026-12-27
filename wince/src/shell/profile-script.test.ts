@@ -73,12 +73,12 @@ describe('profile scripts', () => {
       { name: 'oemdev.dll', exports: ['OEM_Open', 'OEM_IOControl', 'OEM_Text'] },
     ]);
     const m = mem();
-    expect(set.call('oemdev.dll', 'OEM_Open', args(), m)).toEqual({ ret: 1 });
-    expect(set.call('oemdev.dll', 'OEM_Open', args(), m)).toEqual({ ret: 2 });
-    expect(set.call('oemdev.dll', 'OEM_IOControl', args(0, 0, 0, 0, 8), m)).toEqual({ ret: 1 });
+    expect(set.call(0, 'oemdev.dll', 'OEM_Open', args(), m)).toEqual({ ret: 1 });
+    expect(set.call(0, 'oemdev.dll', 'OEM_Open', args(), m)).toEqual({ ret: 2 });
+    expect(set.call(0, 'oemdev.dll', 'OEM_IOControl', args(0, 0, 0, 0, 8), m)).toEqual({ ret: 1 });
     expect(new TextDecoder('utf-16le').decode(m.b.subarray(8, 14))).toBe('ABC');
-    expect(set.call('oemdev.dll', 'OEM_Text', args(), m)).toEqual({ ret: 9 });
-    expect(set.call('oemdev.dll', 'Old', args(), m)).toBeNull();
+    expect(set.call(0, 'oemdev.dll', 'OEM_Text', args(), m)).toEqual({ ret: 9 });
+    expect(set.call(0, 'oemdev.dll', 'Old', args(), m)).toBeNull();
   });
 
   it('logs a broken script and keeps the config entries', async () => {
