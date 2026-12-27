@@ -66,6 +66,8 @@ enum HostConstants {
     static let runningControlFillOpacity = 0.22
     /// UserDefaults key of the device chosen in the library.
     static let librarySelectionKey = "library.selection"
+    /// iOS: wait after a change in Documents before rescanning the library, so a burst of changes is one rescan.
+    static let libraryReloadDelay: TimeInterval = 0.5
     /// Size of a device's screen in the library's sidebar.
     static let libraryThumbnailWidth: CGFloat = 48
     /// Ends the name of an exported profile file, before its extension ("<name>.wince-profile.json").

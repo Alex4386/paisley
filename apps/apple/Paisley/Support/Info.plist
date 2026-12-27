@@ -55,5 +55,12 @@
 	     app's updates compare it with GitHub's releases. -->
 	<key>PaisleyReleaseTag</key>
 	<string>$(PAISLEY_RELEASE_TAG)</string>
+	<!-- iOS: Documents (the device library) shows in the Finder's Files tab for a connected iPhone or iPad, so
+	     device folders can be dragged in from a Mac, and in the Files app. Here, not as INFOPLIST_KEY_ settings:
+	     Xcode's generated Info.plist does not take UIFileSharingEnabled. The Mac ignores both. -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 </dict>
 </plist>

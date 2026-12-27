@@ -35,6 +35,7 @@ public struct ProfileListView: View {
             RunningView(session: session) { running = nil }
         }
         .onChange(of: scenePhase) { if scenePhase == .active { library.reload() } }
+        .onAppear { LibraryWatcher.shared.start() }
     }
 
     /// A picked or opened item: a device folder or archive is imported into the library; a plain folder (a program's

@@ -57,15 +57,13 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Paisley turns your location into GPS (NMEA) data for the emulated device.
         INFOPLIST_KEY_NSLocationUsageDescription: Paisley turns your location into GPS (NMEA) data for the emulated device.
-        INFOPLIST_KEY_UIFileSharingEnabled: YES
-        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIRequiresFullScreen: YES
         INFOPLIST_KEY_UIStatusBarHidden: NO
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
-        INFOPLIST_KEY_NSPrincipalClass: NSApplication
+        "INFOPLIST_KEY_NSPrincipalClass[sdk=macosx*]": NSApplication
         # The static library the pre-build script produces (its C APIs are PaisleyKit's WinceFFI module).
         LIBRARY_SEARCH_PATHS: $(TARGET_TEMP_DIR)/native
         OTHER_LDFLAGS: -lpaisley_native
