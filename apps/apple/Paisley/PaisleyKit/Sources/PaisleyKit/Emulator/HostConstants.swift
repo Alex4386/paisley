@@ -139,7 +139,7 @@ enum HostConstants {
 
     // Remote GPS: the browser shell's gps/constants.ts, which the sender page follows.
     /// The page the other device opens: the browser shell, wherever it is served (Settings can name another).
-    static let defaultSenderPage = "https://mvnsmart.alex4386.me/"
+    static let defaultSenderPage = "https://paisley.alex4386.me/"
     static let senderPageKey = "remoteGps.senderPage"
     /// URL fragment key of the sender page: `#gps-send=<code>`.
     static let remoteGpsHash = "gps-send"
@@ -181,4 +181,29 @@ enum HostConstants {
 
     /// Log lines kept for the log viewer.
     static let maxLogLines = 4000
+
+    // Updates of the Mac app (Updates/): GitHub releases of this repository, made by .github/workflows/apple.yml.
+    /// The repository whose releases carry the Mac app.
+    static let updateRepo = "Alex4386/paisley"
+    /// Release assets: Paisley_<tag>_macos_universal.dmg, and SHA256SUMS with every asset's hash.
+    static let updateAssetPrefix = "Paisley_"
+    static let updateAssetSuffix = "_macos_universal.dmg"
+    static let updateSumsAsset = "SHA256SUMS"
+    /// Releases asked for in one check (GitHub lists them newest first by creation).
+    static let updateReleasesPerPage = 30
+    /// Info.plist key with the release tag a build was made from (empty for any other build).
+    static let releaseTagInfoKey = "PaisleyReleaseTag"
+    /// Prerelease label of a build not made from a tag: older than a release of the same version.
+    static let devPrerelease = "dev"
+    /// Automatic checks: the first a while after launch, then once a day; the timer looks every hour.
+    static let updateFirstCheckDelay: TimeInterval = 10
+    static let updateCheckInterval: TimeInterval = 24 * 60 * 60
+    static let updateTimerInterval: TimeInterval = 60 * 60
+    /// UserDefaults keys of the update settings.
+    static let updateAutoCheckKey = "updates.autoCheck"
+    static let updateChannelKey = "updates.channel"
+    static let updateLastCheckKey = "updates.lastCheck"
+    static let updateSkippedKey = "updates.skipped"
+    /// Longest wait for hdiutil and ditto while installing.
+    static let updateToolTimeout: TimeInterval = 120
 }

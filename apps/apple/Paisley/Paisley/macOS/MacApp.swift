@@ -12,7 +12,10 @@ struct PaisleyApp: App {
         // First, so it is the window the app opens with.
         Window("Paisley", id: ProfileWindows.library) { LibraryWindow() }
             .defaultSize(width: 860, height: 560)
-            .commands { DeviceCommands() }
+            .commands {
+                DeviceCommands()
+                UpdateCommands()
+            }
 
         WindowGroup("Device", for: DeviceRef.self) { $ref in
             DeviceWindow(ref: ref ?? .defaultDevice).id(ref)
@@ -22,6 +25,9 @@ struct PaisleyApp: App {
 
         Window("Import Profile", id: ProfileWindows.importText) { ImportProfileWindow() }
             .windowResizability(.contentMinSize)
+
+        Window("Software Update", id: UpdateWindow.id) { UpdateView() }
+            .windowResizability(.contentSize)
     }
 }
 #endif

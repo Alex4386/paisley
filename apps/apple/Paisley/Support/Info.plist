@@ -51,5 +51,9 @@
 	     documentation. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<!-- The release tag a build was made from (CI sets PAISLEY_RELEASE_TAG for a v* tag; empty otherwise): the Mac
+	     app's updates compare it with GitHub's releases. -->
+	<key>PaisleyReleaseTag</key>
+	<string>$(PAISLEY_RELEASE_TAG)</string>
 </dict>
 </plist>

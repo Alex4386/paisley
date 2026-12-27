@@ -65,8 +65,10 @@ jobs:
           cd "$PROJECT_DIR" && xcodegen generate
       - name: version
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then v=${GITHUB_REF_NAME#v}; v=${v%%-*}; else v=$(sed -n 's/^ *MARKETING_VERSION: "\(.*\)"/\1/p' "$PROJECT_DIR/project.yml"); fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v=${GITHUB_REF_NAME#v}; v=${v%%-*}; tag=$GITHUB_REF_NAME; else v=$(sed -n 's/^ *MARKETING_VERSION: "\(.*\)"/\1/p' "$PROJECT_DIR/project.yml"); tag=; fi
           echo "VERSION=$v" >> "$GITHUB_ENV"
+          # A tag's build knows its tag, which the app's updates compare with GitHub's releases.
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
           echo "Paisley $v ($BUILD)"
       # The Developer ID into a keychain of this run's own.
       - name: certificate
@@ -94,7 +96,8 @@ jobs:
           # Apple silicon and Intel in one app: the native library is built for both (Scripts/build-native.sh).
           common=(-project "$PROJECT_DIR/Paisley.xcodeproj" -scheme Paisley -configuration Release
             -destination 'generic/platform=macOS' -archivePath "$RUNNER_TEMP/Paisley.xcarchive"
-            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD")
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD"
+            PAISLEY_RELEASE_TAG="$RELEASE_TAG")
           mkdir -p "$RUNNER_TEMP/export"
           if [ "$SIGN_IDENTITY" = "-" ]; then
             xcodebuild archive "${common[@]}" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
