@@ -47,5 +47,9 @@
 			</array>
 		</dict>
 	</array>
+	<!-- HTTPS and the system's own crypto (CryptoKit's AES-GCM for GPS pairing) only: exempt from export
+	     documentation. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>

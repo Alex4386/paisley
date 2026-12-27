@@ -114,3 +114,23 @@ swift test -Xlinker -L../../../../wince/target/aarch64-apple-darwin/release
 
 `PAISLEY_SENDER_PAGE=http://127.0.0.1:5173/` (where `npm run dev` in `wince/` serves the browser shell) adds a test of
 the whole remote GPS link, which uses the network.
+
+## Releases
+
+`.github/workflows/apple.yml` builds Paisley.app for every Mac (Apple silicon and Intel) on each push to `main` that
+touches the app or the emulator, and puts it in a disk image (`Scripts/make-dmg.sh`, laid out by
+[dmgbuild](https://github.com/dmgbuild/dmgbuild) from `Scripts/dmg.py`), an artifact of the run. A `v*` tag
+(`apple-release.yml`) also makes a GitHub release with that image and uploads the iOS app to TestFlight; the version
+is the tag's (`v1.2.3-rc.1` is 1.2.3) and the build number the run's.
+
+Signing comes from repository secrets, the same names as in inaba:
+
+| Secret | What |
+|---|---|
+| `MACOS_CERT_P12`, `MACOS_CERT_PASSWORD` | Developer ID Application certificate with its key (.p12, base64) |
+| `NOTARY_KEY`, `NOTARY_KEY_ID`, `NOTARY_ISSUER` | App Store Connect API key (.p8, base64): notarization and the TestFlight upload |
+| `IOS_CERT_P12`, `IOS_CERT_PASSWORD` | Apple Distribution certificate with its key (.p12, base64) |
+| `PAISLEY_IOS_PROFILE` | App Store provisioning profile for `me.alex4386.paisley` (base64); renew it yearly |
+
+Without the Developer ID the Mac app is signed ad hoc and not notarized; without the iOS ones the TestFlight upload
+is skipped. The app icon is drawn from `Icon/motif.svg` by `Scripts/make-icons.py` into `Paisley/Assets.xcassets`.

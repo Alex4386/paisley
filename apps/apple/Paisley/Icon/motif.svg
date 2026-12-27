@@ -1,0 +1,24 @@
+<!-- Paisley's icon motif: a boteh (paisley teardrop) on deep teal. Scripts/make-icons.sh renders it for iOS (full bleed)
+     and, through icon-mac.svg, for the Mac. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f5c63"/>
+      <stop offset="1" stop-color="#1d2a5c"/>
+    </linearGradient>
+    <linearGradient id="drop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd27a"/>
+      <stop offset="1" stop-color="#f08a4b"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <g transform="rotate(-18 512 540)">
+    <!-- The boteh: a round body with its tip curling up and over. -->
+    <path fill="url(#drop)" d="M640 150 C520 170 330 300 300 520 C272 730 400 880 560 876 C730 872 820 740 800 600 C782 470 680 420 650 330 C632 270 660 200 700 172 C690 160 668 150 640 150 Z"/>
+    <!-- Its inner outline and seed. -->
+    <path fill="none" stroke="#1d2a5c" stroke-width="22" stroke-linecap="round" opacity="0.55"
+          d="M615 260 C520 300 400 400 386 540 C372 690 460 790 565 786 C676 782 726 700 714 610 C702 520 625 480 600 400"/>
+    <circle cx="560" cy="620" r="78" fill="#1d2a5c" opacity="0.8"/>
+    <circle cx="560" cy="620" r="34" fill="#ffe9b8"/>
+  </g>
+</svg>

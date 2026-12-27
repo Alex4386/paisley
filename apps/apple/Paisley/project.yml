@@ -1,7 +1,7 @@
 # XcodeGen spec for Paisley. Regenerate the project with `xcodegen generate` in this directory.
 name: Paisley
 options:
-  bundleIdPrefix: io.github.alex4386
+  bundleIdPrefix: me.alex4386
   createIntermediateGroups: true
   deploymentTarget:
     iOS: "17.0"
@@ -25,12 +25,16 @@ targets:
       - path: Paisley
       - path: Support/Info.plist
         buildPhase: none
+      - path: Support/Paisley-mac.entitlements
+        buildPhase: none
       - path: Scripts
         buildPhase: none
       - path: Native/include
         buildPhase: none
     dependencies:
       - package: PaisleyKit
+    # A shared scheme, so xcodebuild (CI) finds it without opening Xcode first.
+    scheme: {}
     preBuildScripts:
       - name: Build native library (Rust)
         script: '"${SRCROOT}/Scripts/build-native.sh"'
@@ -38,10 +42,14 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Paisley
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.alex4386.Paisley
+        PRODUCT_BUNDLE_IDENTIFIER: me.alex4386.paisley
         CODE_SIGN_STYLE: Automatic
+        # CI's App Store build passes the profile's UUID as PAISLEY_PROFILE: set here, it reaches this target only,
+        # not the PaisleyKit package (which a command-line PROVISIONING_PROFILE_SPECIFIER would also hit).
+        "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": $(PAISLEY_PROFILE)
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: Support/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Paisley
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
@@ -62,4 +70,8 @@ targets:
         # The pre-build script writes into wince/target, outside the sandbox Xcode gives scripts.
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         ENABLE_APP_SANDBOX: NO
+        # The Mac app is distributed outside the App Store (a notarized disk image), which needs the hardened
+        # runtime; under it Core Location needs its entitlement.
         ENABLE_HARDENED_RUNTIME: NO
+        "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Support/Paisley-mac.entitlements

@@ -24,7 +24,7 @@ final class LogBuffer {
     private let lock = NSLock()
     private var lines: [Line] = []
     private var nextId = 0
-    private let logger = Logger(subsystem: "io.github.alex4386.Paisley", category: "emulator")
+    private let logger = Logger(subsystem: "me.alex4386.paisley", category: "emulator")
 
     func append(level: Int32, source: String, text: String) {
         if level >= Int32(WCE_LOG_WARN) {

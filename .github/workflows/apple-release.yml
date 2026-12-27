@@ -1,0 +1,14 @@
+name: Apple release
+
+# A v* tag: Paisley's notarized disk image in a GitHub release and the iOS app on TestFlight (apple.yml).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  apple:
+    uses: ./.github/workflows/apple.yml
+    secrets: inherit

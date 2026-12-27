@@ -1,0 +1,288 @@
+name: Apple
+
+# Paisley for macOS and iOS (apps/apple/Paisley).
+# - Every push to main and every pull request touching it: Paisley.app for every Mac in a disk image, signed with the
+#   Developer ID and notarized when those secrets are there (else signed ad hoc), as an artifact of the run.
+# - A v* tag: that disk image in a GitHub release, and the iOS app to TestFlight.
+# Secrets (the same names as in inaba, so the same certificate and App Store Connect key serve both):
+#   MACOS_CERT_P12, MACOS_CERT_PASSWORD   Developer ID Application certificate and key (.p12, base64) and its password
+#   NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER   App Store Connect API key (.p8, base64), its id and issuer id
+#   IOS_CERT_P12, IOS_CERT_PASSWORD   Apple Distribution certificate and key (.p12, base64) and its password
+#   PAISLEY_IOS_PROFILE   the App Store provisioning profile of me.alex4386.paisley (base64); it lasts a year
+# Tags start it through apple-release.yml: a push's path filter does not apply to a tag.
+on:
+  workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - apps/apple/**
+      - wince/core/**
+      - wince/hle/**
+      - wince/ffi/**
+      - wince/Cargo.*
+      - .github/workflows/apple.yml
+  pull_request:
+    paths:
+      - apps/apple/**
+      - wince/core/**
+      - wince/hle/**
+      - wince/ffi/**
+      - wince/Cargo.*
+      - .github/workflows/apple.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+env:
+  PROJECT_DIR: apps/apple/Paisley
+  # The App Store takes up to three numbers: v1.2.3-rc.1 is 1.2.3. Each upload needs a higher build number.
+  BUILD: ${{ github.run_number }}
+
+jobs:
+  mac:
+    name: Paisley.app (disk image)
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      NAME: Paisley_${{ github.ref_type == 'tag' && github.ref_name || format('main-{0}', github.run_number) }}_macos_universal
+    steps:
+      - uses: actions/checkout@v4
+      - name: xcode
+        run: |
+          # The newest released Xcode 27: the apps themselves (not the aliases, one of which is a release candidate's).
+          xcode=$(find /Applications -maxdepth 1 -type d -name 'Xcode_27*.app' ! -name '*Candidate*' ! -name '*beta*' | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+      - name: tools
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          brew install xcodegen
+          cd "$PROJECT_DIR" && xcodegen generate
+      - name: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v=${GITHUB_REF_NAME#v}; v=${v%%-*}; else v=$(sed -n 's/^ *MARKETING_VERSION: "\(.*\)"/\1/p' "$PROJECT_DIR/project.yml"); fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          echo "Paisley $v ($BUILD)"
+      # The Developer ID into a keychain of this run's own.
+      - name: certificate
+        env:
+          P12: ${{ secrets.MACOS_CERT_P12 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          if [ -z "$P12" ]; then echo "::warning::no MACOS_CERT_P12: Paisley.app is signed ad hoc"; echo "SIGN_IDENTITY=-" >> "$GITHUB_ENV"; exit 0; fi
+          kc="$RUNNER_TEMP/sign.keychain-db" pass=$(uuidgen)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$pass" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$pass" "$kc"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          id=$(security find-identity -v -p codesigning "$kc" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)
+          test -n "$id"
+          echo "SIGN_IDENTITY=$id" >> "$GITHUB_ENV"
+          # The team is the identity's last parenthesis: "Developer ID Application: Name (TEAMID)".
+          echo "TEAM=$(sed -n 's/.*(\([A-Z0-9]*\))$/\1/p' <<< "$id")" >> "$GITHUB_ENV"
+      - name: build
+        run: |
+          # Apple silicon and Intel in one app: the native library is built for both (Scripts/build-native.sh).
+          common=(-project "$PROJECT_DIR/Paisley.xcodeproj" -scheme Paisley -configuration Release
+            -destination 'generic/platform=macOS' -archivePath "$RUNNER_TEMP/Paisley.xcarchive"
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD")
+          mkdir -p "$RUNNER_TEMP/export"
+          if [ "$SIGN_IDENTITY" = "-" ]; then
+            xcodebuild archive "${common[@]}" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
+            ditto "$RUNNER_TEMP/Paisley.xcarchive/Products/Applications/Paisley.app" "$RUNNER_TEMP/export/Paisley.app"
+          else
+            xcodebuild archive "${common[@]}" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application" DEVELOPMENT_TEAM="$TEAM"
+            cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>developer-id</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Developer ID Application</string>
+          </dict></plist>
+          PLIST
+            xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Paisley.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export"
+          fi
+          app="$RUNNER_TEMP/export/Paisley.app"
+          for arch in arm64 x86_64; do lipo "$app/Contents/MacOS/Paisley" -verify_arch "$arch"; done
+          codesign --verify --deep --strict --verbose=2 "$app"
+          echo "APP=$app" >> "$GITHUB_ENV"
+      - name: package
+        env:
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          mkdir -p out
+          python3 -m venv "$RUNNER_TEMP/dmgbuild"
+          "$RUNNER_TEMP/dmgbuild/bin/pip" install --quiet dmgbuild==1.6.5
+          export PATH="$RUNNER_TEMP/dmgbuild/bin:$PATH"
+          if [ "$SIGN_IDENTITY" = "-" ] || [ -z "$NOTARY_KEY" ]; then
+            echo "::warning::no certificate or no notary key: Paisley.app and its disk image are not notarized"
+            "$PROJECT_DIR/Scripts/make-dmg.sh" "$APP" "out/$NAME.dmg"
+            exit 0
+          fi
+          # Notarized and stapled, the app and its disk image open without Gatekeeper's warning, offline too:
+          # the app first, so the image carries it stapled, then the image.
+          echo "$NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+          auth=(--key "$RUNNER_TEMP/notary.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER")
+          field() { python3 -c 'import json,sys; print(json.loads(sys.stdin.read().strip() or "{}").get(sys.argv[1], ""))' "$1" || true; }
+          # notarize SUBMITTED STAPLED: sends SUBMITTED to Apple and staples STAPLED once it is accepted. Past 20
+          # minutes it ships signed, and Gatekeeper finds the ticket online later.
+          notarize() {
+            local id status= res
+            id=$(xcrun notarytool submit "$1" "${auth[@]}" --output-format json | field id)
+            echo "submission of $1: ${id:-none}"
+            for _ in $(seq 40); do
+              [ -n "$id" ] || break
+              res=$(xcrun notarytool info "$id" "${auth[@]}" --output-format json || true)
+              status=$(field status <<< "$res")
+              echo "$(date +%T) ${status:-no answer}"
+              case $status in Accepted | Invalid | Rejected) break ;; esac
+              sleep 30
+            done
+            case $status in
+            Accepted)
+              xcrun stapler staple "$2"
+              xcrun stapler validate "$2" ;;
+            Invalid | Rejected)
+              xcrun notarytool log "$id" "${auth[@]}"
+              exit 1 ;;
+            *) echo "::warning::$2 is not notarized yet (${status:-no answer}): shipping it signed, not stapled" ;;
+            esac
+          }
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/Paisley.zip"
+          notarize "$RUNNER_TEMP/Paisley.zip" "$APP"
+          "$PROJECT_DIR/Scripts/make-dmg.sh" "$APP" "out/$NAME.dmg"
+          notarize "out/$NAME.dmg" "out/$NAME.dmg"
+          rm "$RUNNER_TEMP/notary.p8"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: out/*.dmg
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    needs: mac
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Paisley_*
+          merge-multiple: true
+          path: files
+      - run: |
+          cd files
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+          case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$GITHUB_REF_NAME" ./* --verify-tag --title "Paisley $GITHUB_REF_NAME" --generate-notes $pre
+
+  # The iOS app to TestFlight, for every tag: a pre-release to try, a release to submit for review from (by hand).
+  # Signed with the Apple Distribution certificate and the App Store profile kept as secrets, so the App Store Connect
+  # key only uploads. Without them (a fork) it is skipped. The profile lasts a year: put the new one in
+  # PAISLEY_IOS_PROFILE when Apple says it expires.
+  testflight:
+    name: Paisley to TestFlight
+    if: github.ref_type == 'tag'
+    runs-on: xcode-27
+    # A signing step waiting on a prompt nobody answers would hold the runner for six hours.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: xcode
+        run: |
+          xcode=$(find /Applications -maxdepth 1 -type d -name 'Xcode_27*.app' ! -name '*Candidate*' ! -name '*beta*' | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+      - name: tools
+        run: |
+          rustup target add aarch64-apple-ios
+          brew install xcodegen
+          cd "$PROJECT_DIR" && xcodegen generate
+      - name: archive and upload
+        env:
+          P12: ${{ secrets.IOS_CERT_P12 }}
+          P12_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
+          PROFILE: ${{ secrets.PAISLEY_IOS_PROFILE }}
+          KEY: ${{ secrets.NOTARY_KEY }}
+          KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          if [ -z "$P12" ] || [ -z "$PROFILE" ] || [ -z "$KEY" ]; then
+            echo "::notice::no IOS_CERT_P12, PAISLEY_IOS_PROFILE or App Store Connect key: not uploading to TestFlight"; exit 0
+          fi
+          version=${GITHUB_REF_NAME#v}
+          version=${version%%-*}
+          echo "Paisley $version ($BUILD)"
+          # The certificate into a keychain of this run's own, which alone is searched (and is the default): a locked
+          # login keychain makes signing tools wait on a prompt no one sees.
+          kc="$RUNNER_TEMP/ios.keychain-db" pass=$(uuidgen)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security create-keychain -p "$pass" "$kc"
+          security set-keychain-settings "$kc"
+          security unlock-keychain -p "$pass" "$kc"
+          security import "$RUNNER_TEMP/dist.p12" -k "$kc" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc"
+          security default-keychain -d user -s "$kc"
+          rm "$RUNNER_TEMP/dist.p12"
+          # The profile where Xcode looks (its own folder since Xcode 16, and the older one); its UUID picks it.
+          echo "$PROFILE" | base64 --decode > "$RUNNER_TEMP/p.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/p.mobileprovision" > "$RUNNER_TEMP/p.plist"
+          uuid=$(plutil -extract UUID raw "$RUNNER_TEMP/p.plist")
+          team=$(plutil -extract TeamIdentifier.0 raw "$RUNNER_TEMP/p.plist")
+          for dir in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+            mkdir -p "$dir"
+            cp "$RUNNER_TEMP/p.mobileprovision" "$dir/$uuid.mobileprovision"
+          done
+          xcodebuild archive -project "$PROJECT_DIR/Paisley.xcodeproj" -scheme Paisley -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Paisley-ios.xcarchive" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" DEVELOPMENT_TEAM="$team" PAISLEY_PROFILE="$uuid" \
+            MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$BUILD"
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$team</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict>
+              <key>me.alex4386.paisley</key><string>$uuid</string>
+            </dict>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          key="$RUNNER_TEMP/asc.p8"
+          echo "$KEY" | base64 --decode > "$key"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Paisley-ios.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -exportPath "$RUNNER_TEMP/export" -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+          rm "$key"
+      - name: distribution logs
+        if: failure()
+        run: mkdir -p "$RUNNER_TEMP/distribution" && cp -R "$TMPDIR"/*.xcdistributionlogs "$RUNNER_TEMP/distribution/" || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: paisley-ios-distribution-logs
+          path: ${{ runner.temp }}/distribution
+          if-no-files-found: ignore
