@@ -152,13 +152,15 @@ struct DeviceLibraryView<ImportItems: View>: View {
 
     private func subtitle(_ p: DeviceProfile) -> String {
         let program = p.autorun.map { EmulatorSession.fileName($0.exe) } ?? (p.isDefaultDevice ? "No profile" : "No program")
-        return "\(p.screenWidth) × \(p.screenHeight) · \(program)"
+        let size = p.effectiveScreen
+        return "\(size.width) × \(size.height) · \(program)"
     }
 
     /// The device's last screen, or the shape of its screen.
     private func thumbnail(_ p: DeviceProfile) -> some View {
         let size = HostConstants.libraryThumbnailWidth
-        let w = CGFloat(p.screenWidth), h = CGFloat(max(p.screenHeight, 1))
+        let screen = p.effectiveScreen
+        let w = CGFloat(screen.width), h = CGFloat(max(screen.height, 1))
         return ZStack {
             RoundedRectangle(cornerRadius: 4).fill(.black)
             if let image = screenshots.image(for: p) {

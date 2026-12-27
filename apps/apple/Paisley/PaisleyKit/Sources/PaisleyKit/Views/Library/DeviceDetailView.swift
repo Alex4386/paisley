@@ -66,7 +66,8 @@ struct DeviceDetailView: View {
 
     /// The last screen (or an empty screen of the right shape) with a start button over it.
     private var preview: some View {
-        let ratio = CGFloat(profile.screenWidth) / CGFloat(max(profile.screenHeight, 1))
+        let size = profile.effectiveScreen
+        let ratio = CGFloat(size.width) / CGFloat(max(size.height, 1))
         let shape = RoundedRectangle(cornerRadius: 12)
         return Button { start(profile) } label: {
             ZStack {
@@ -105,7 +106,7 @@ struct DeviceDetailView: View {
 
     private var facts: some View {
         VStack(alignment: .leading, spacing: 8) {
-            row("Screen", systemImage: "rectangle", "\(profile.screenWidth) × \(profile.screenHeight)")
+            ScreenSizeMenu(profile: profile)
             row("Program", systemImage: "app", profile.autorun.map { EmulatorSession.fileName($0.exe) } ?? "Chosen at start")
             ForEach(profile.allMounts, id: \.cePath) { m in
                 row(m.cePath, systemImage: "externaldrive", mountLabel(m))
