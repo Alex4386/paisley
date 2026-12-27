@@ -106,6 +106,9 @@ public struct DeviceCommands: Commands {
             Button("Rotate Right") { session?.rotation = session?.rotation.rotatedRight ?? .none }
                 .keyboardShortcut("r")
             Toggle("Float on Top", isOn: Binding(get: { actions?.floats ?? false }, set: { actions?.floats = $0 }))
+            Button("Device Settings…") { actions?.show(.settings) }
+                .keyboardShortcut(",", modifiers: [.command, .option])
+                .disabled(session == nil)
             Divider()
         }
         CommandMenu("Debug") {
@@ -118,7 +121,6 @@ public struct DeviceCommands: Commands {
                     .keyboardShortcut("l", modifiers: [.command, .option])
                 Button("Show GPS") { actions?.show(.gps) }
                 Button("Show Stats") { actions?.show(.stats) }
-                Button("Device Settings") { actions?.show(.settings) }
                 Divider()
                 Button("Copy Crash Report") { session?.lastCrash.map { Pasteboard.copy($0.text) } }
                     .disabled(session?.lastCrash == nil)
@@ -146,6 +148,7 @@ struct DeviceMenuItems: View {
         Button("Rotate Left") { session.rotation = session.rotation.rotatedLeft }
         Button("Rotate Right") { session.rotation = session.rotation.rotatedRight }
         Divider()
+        Button("Device Settings…") { actions.show(.settings) }
         Button("Show Inspector") { actions.showInspector = true }
     }
 }

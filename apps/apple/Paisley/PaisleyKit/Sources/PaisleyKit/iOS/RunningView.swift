@@ -40,6 +40,8 @@ struct RunningView: View {
             }
         }
         .deviceActions(session: session, actions: actions)
+        // Black around the screen: menus, sheets and the panels are dark too, so they read against it.
+        .preferredColorScheme(.dark)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .onAppear {
@@ -79,21 +81,21 @@ struct RunningView: View {
     /// the rest of the macOS menu bar's commands, short enough to fit beside a landscape screen.
     @ViewBuilder
     private func controls(vertical: Bool) -> some View {
+        // Drawn by RoundControl, not tinted: a tint would reach into the menu and wash out its icons and text.
         let buttons = Group {
-            Button("Close", systemImage: "xmark", action: close)
-            Button("Rotate Right", systemImage: "rotate.right") { session.rotation = session.rotation.rotatedRight }
-            Button("Panels", systemImage: "sidebar.right") { actions.showInspector.toggle() }
+            Button(action: close) { RoundControl(title: "Close", systemImage: "xmark") }
+            Button { session.rotation = session.rotation.rotatedRight } label: {
+                RoundControl(title: "Rotate Right", systemImage: "rotate.right")
+            }
+            Button { actions.showInspector.toggle() } label: { RoundControl(title: "Panels", systemImage: "sidebar.right") }
             Menu {
                 deviceMenu
             } label: {
-                Label("More", systemImage: "ellipsis")
+                RoundControl(title: "More", systemImage: "ellipsis")
             }
+            .menuStyle(.button)
         }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.circle)
-        .controlSize(.large)
-        .tint(.white)
+        .buttonStyle(.plain)
         if vertical {
             VStack(spacing: 14) { buttons }.padding(.horizontal, 8)
         } else {
@@ -101,23 +103,27 @@ struct RunningView: View {
         }
     }
 
+    /// Short enough to fit above the button in landscape: only what applies now (no greyed-out rows), the storage
+    /// commands in a submenu, and no Rotate Left (the rotate button is beside it).
     @ViewBuilder
     private var deviceMenu: some View {
         Section {
-            Button("Run Program…", systemImage: "app") { actions.picker = .program }
-                .disabled(session.phase.isActive)
-            Button("Run Command…", systemImage: "terminal") { actions.prompt = .runCommand }
-                .disabled(session.phase.isActive)
-            Button("Stop", systemImage: "stop.fill") { session.shutdown() }
-                .disabled(!session.phase.isActive)
+            if session.phase.isActive {
+                Button("Stop", systemImage: "stop.fill") { session.shutdown() }
+            } else {
+                Button("Run Program…", systemImage: "app") { actions.picker = .program }
+                Button("Run Command…", systemImage: "terminal") { actions.prompt = .runCommand }
+            }
             Button("Restart Device", systemImage: "arrow.clockwise") { session.restart() }
         }
         Section {
-            Button("Mount Folder or Archive…", systemImage: "externaldrive.badge.plus") { actions.picker = .mount(nil) }
-            Button("Mount Archive from URL…", systemImage: "globe") { actions.prompt = .mountURL }
-        }
-        Section {
-            Button("Rotate Left", systemImage: "rotate.left") { session.rotation = session.rotation.rotatedLeft }
+            Menu {
+                Button("Mount Folder or Archive…", systemImage: "externaldrive.badge.plus") { actions.picker = .mount(nil) }
+                Button("Mount Archive from URL…", systemImage: "globe") { actions.prompt = .mountURL }
+            } label: {
+                Label("Storage", systemImage: "externaldrive")
+            }
+            Button("Device Settings", systemImage: "slider.horizontal.3") { actions.show(.settings) }
             Picker(selection: $session.settings.gpsMode) {
                 ForEach(DeviceSettings.GpsMode.allCases) { Text($0.label).tag($0) }
             } label: {
@@ -131,6 +137,22 @@ struct RunningView: View {
             }
             .pickerStyle(.menu)
         }
+    }
+}
+
+/// A round button beside the screen: a white symbol on a light disc, readable on black.
+private struct RoundControl: View {
+    let title: String
+    let systemImage: String
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: HostConstants.runningControlSymbolSize, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: HostConstants.runningControlSize, height: HostConstants.runningControlSize)
+            .background(Circle().fill(.white.opacity(HostConstants.runningControlFillOpacity)))
+            .contentShape(Circle())
+            .accessibilityLabel(title)
     }
 }
 #endif

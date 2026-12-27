@@ -60,6 +60,10 @@ enum HostConstants {
     static let libraryDetailMaxWidth: CGFloat = 640
     /// Tallest the device page's last-screen preview gets, so what the device is made of stays in view.
     static let libraryPreviewMaxHeight: CGFloat = 320
+    /// The round buttons beside a running screen on iOS: their size, symbol size and disc opacity (on black).
+    static let runningControlSize: CGFloat = 48
+    static let runningControlSymbolSize: CGFloat = 19
+    static let runningControlFillOpacity = 0.22
     /// UserDefaults key of the device chosen in the library.
     static let librarySelectionKey = "library.selection"
     /// Size of a device's screen in the library's sidebar.

@@ -21,7 +21,7 @@ gets from the web platform: a WebAssembly runtime for plugins and archive extrac
   buttons stay). The menu bar carries the commands: File (New Default Device ⌘N, Open Device… ⌘O, Open Recent),
   Storage (mount, mount from URL, eject), Run (Run Program… ⇧⌘O, Run Command…, Stop ⌘., Restart Device, GPS),
   Profile (Open, Save Current As… ⌘S, Import from File…, Import from Text or Link…, Export
-  Current…), View (Screen Size: Actual/Double/Triple ⌘1–3, Rotate Left/Right ⌘L/⌘R, Float on Top; a device window opens at a whole zoom
+  Current…), View (Screen Size: Actual/Double/Triple ⌘1–3, Rotate Left/Right ⌘L/⌘R, Float on Top, Device Settings… ⌥⌘, for the screen resolution; a device window opens at a whole zoom
   and keeps it when the screen turns) and Debug (Trace Every API Call, the
   inspector's panels, Copy Crash Report). The inspector (⌃⌘I) has the browser shell's panels: Files (mounts and the
   device's file system; double-click or Return opens a folder or runs an `.exe`, with Shift it asks for arguments, and
@@ -29,7 +29,7 @@ gets from the web platform: a WebAssembly runtime for plugins and archive extrac
   crash's registers and backtrace) and Settings (screen size, API tracing). ⌘-drag on the screen moves the window. Dropping a
   folder or archive on a device window mounts it, and dropping an `.exe` runs it.
 - **iOS**: import device folders or archives (or copy folders into the app's folder with the Files app), choose a device,
-  then start it full screen. Landscape devices turn to landscape-right. Beside the screen: close, rotate, the panels, and a menu with
+  then start it full screen. Landscape devices turn to landscape-right. Beside the screen: close, rotate, the panels, and a menu (run or stop, storage, device settings, GPS, zoom) with
   the same commands as on macOS.
 
 Code layout: `Paisley/` holds only the two app entry points; everything else is the `PaisleyKit` Swift package
