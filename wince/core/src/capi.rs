@@ -7,7 +7,7 @@
 //! two threads at once, and every non-null output pointer points at writable memory of the right type.
 #![allow(clippy::missing_safety_doc)]
 
-use crate::abi::{ABI_VERSION, EXIT_BUDGET};
+use crate::abi::{ABI_VERSION, ARCH_ARM, EXIT_BUDGET};
 use crate::cpu::Core;
 
 /// Opaque handle type for C (`typedef struct WceCore WceCore;`).
@@ -30,6 +30,12 @@ pub extern "C" fn wce_core_new() -> *mut WceCore {
     Box::into_raw(Box::new(Core::new()))
 }
 
+/// Creates a core of architecture `arch` (WCE_ARCH_*; unknown values give ARM).
+#[unsafe(no_mangle)]
+pub extern "C" fn wce_core_new_arch(arch: u32) -> *mut WceCore {
+    Box::into_raw(Box::new(Core::with_arch(arch)))
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wce_core_free(c: *mut WceCore) {
     if !c.is_null() {
@@ -38,20 +44,20 @@ pub unsafe extern "C" fn wce_core_free(c: *mut WceCore) {
     }
 }
 
-/// Register i (0..15); 0 for i > 15.
+/// Register i by the architecture's index (ARM 0..15, MIPS 0..34, x86 0..11); 0 for other indices.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wce_core_reg(c: *mut WceCore, i: u32) -> u32 {
     match unsafe { handle(c) } {
-        Some(c) if i < 16 => c.reg(i as usize),
+        Some(c) if c.arch() != ARCH_ARM || i < 16 => c.reg(i as usize),
         _ => 0,
     }
 }
 
-/// Sets register i (0..15); ignored for i > 15.
+/// Sets register i by the architecture's index; ignored for other indices.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wce_core_set_reg(c: *mut WceCore, i: u32, v: u32) {
     if let Some(c) = unsafe { handle(c) }
-        && i < 16
+        && (c.arch() != ARCH_ARM || i < 16)
     {
         c.set_reg(i as usize, v);
     }

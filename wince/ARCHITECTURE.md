@@ -2,7 +2,10 @@
 
 ## Goal
 
-Run unmodified Windows CE 5.0 ARM applications in a browser tab, and natively through a C API.
+Run unmodified Windows CE 5.0 applications in a browser tab, and natively through a C API. The executable's PE
+machine type picks the CPU: ARM/Thumb (0x1C0, 0x1C2, 0x1C4), MIPS (R3000 0x162, R4000 0x166, R10000 0x168,
+WCEMIPSV2 0x169, MIPS16 0x266, MIPSFPU 0x366, MIPSFPU16 0x466) or x86 (i386 0x14C). Windows CE has no 64-bit CPU,
+so PE32+ images and the ARM64/x64 machine types are rejected; so is SuperH (no core).
 
 The minimum target is `examples/app`, a Korean navigation app for the target device. That
 device has an ARM920T (ARMv4T) CPU, a 320x240 (QVGA) screen and a GPS on a COM port.
@@ -27,7 +30,8 @@ are derived from its binaries and are git-ignored):
 
 ```
 wince/Cargo.toml        workspace
-  core/   wince-core    ARMv4T interpreter + page table + frame allocator. Also its own C API (wce_core_*).
+  core/   wince-core    ARMv4T, MIPS and x86 interpreters + page table + frame allocator. Also its own C API
+                        (wce_core_*).
   hle/    wince-hle     Everything a CE process sees: loader, kernel, fs, registry, gwes (user + gdi), crt.
                         Talks to the outside world only through the `Platform` trait (hle/src/platform.rs).
   ffi/    wince-ffi     The embeddable emulator: C API wce_emu_* (include/wince.h) with a WcePlatform callback
@@ -61,8 +65,18 @@ The browser runs the emulator in a dedicated worker. Mounted folders arrive as `
 - Blocking: return `ApiResult::Block(WaitSpec { until, timeout_ms })`. The trap re-executes on wake with
   `retry > 0`, so implementations are idempotent until they commit. Guest callbacks:
   `kernel::call_guest(emu, addr, &args)` (synchronous, nests).
-- Calling convention: arguments in R0–R3, then `[SP]`, `[SP+4]` and so on; the caller cleans the stack. Doubles take
-  two words, low word first, with no even-register alignment. 64-bit results come back in R0:R1.
+- Calling convention (`kernel/callconv.rs` is the only place that knows it): `ApiCall::regs` holds the first four
+  argument words and `ApiCall::sp` the address of the fifth, whatever the CPU. The caller always cleans the stack.
+  - ARM: arguments in R0–R3, then `[SP]`; doubles take two words, low word first, with no even-register alignment;
+    results in R0(:R1); return to LR (bit 0 = Thumb).
+  - MIPS (o32): `$a0`–`$a3`, a 16-byte home area at `[SP]` that the caller reserves, then `[SP+16]`; results in
+    `$v0`(:`$v1`); return to `$ra` (bit 0 = MIPS16e). Images for a hardware FPU (MIPSFPU, MIPSFPU16) pass a leading
+    floating-point argument in `$f12` (the next one in `$f14`) and return one in `$f0`.
+  - x86: every function is cdecl on CE (its headers define `__stdcall` as `__cdecl`): arguments at `[ESP+4]`…,
+    results in EAX(:EDX), floating-point results in ST(0).
+  Return floating-point results with `ApiResult::f64` / `f32` (`RetFloat`), so each CPU gets them where it expects.
+- The built-in MFC (`hle/src/mfc`) implements the ARM builds' ordinals and calling convention; MIPS and x86 processes
+  load the real MFC DLLs.
 - **Generic emulator rule** (from the repo-root CLAUDE.md): no app-specific hacks. Implement real CE behaviour; the
   target app only exposes what is missing.
 - Keep files under 500 lines. Named constants live in a `constants.rs` per module. Look values up in the CE SDK
@@ -79,25 +93,36 @@ The browser runs the emulator in a dedicated worker. Mounted folders arrive as `
 | `0x00200000–0x0FFFFFFF` | heap, VirtualAlloc, thread stacks, contiguous allocations (kernel) |
 | `0x10000000–0x3FFFFFFF` | guest DLLs (loader, 64 KiB aligned, relocated) |
 | `0x40000000–0xEFFFFFFF` | memory-mapped file views (kernel, lazily paged) |
-| `0xF0000000–0xF0010FFF` | CE implicit kernel calls (`PRIV_IMPLICIT_CALL(hid, mid)`, psyscall.h), `PTE_TRAP` (kernel/implicit.rs) |
+| `0x00005000–0x00005FFF` | MIPS and x86: KData page, `PUserKData` = `0x5800` (kfuncs.h) |
+| `0xF0000000–0xF0010FFF` | ARM: CE implicit kernel calls (`PRIV_IMPLICIT_CALL(hid, mid)`, psyscall.h: FIRST_METHOD `0xF0010000`, scale 4), `PTE_TRAP` (kernel/implicit.rs) |
 | `0xF0020000–0xF00EFFFF` | HLE thunks, 4 bytes apart, pages flagged `PTE_TRAP` (loader) |
 | `0xF00F0000–0xF00FFFFF` | fake HMODULEs of HLE DLLs (never mapped) |
-| `0xF0100000–0xF010FFFF` | kernel-internal trap addresses (callback return, thread exit) |
-| `0xFFFFC000–0xFFFFCFFF` | KData page: `[0xFFFFC800]` = TLS array of the current thread, `[0xFFFFC808]` = thread id, `[0xFFFFC80C]` = process id |
+| `0xF0100000–0xF010FFFF` | kernel-internal trap addresses (callback return, thread exit, x86 tail-call return) |
+| `0xFFFEF000–0xFFFFFFFF` | MIPS: implicit kernel calls (FIRST_METHOD `0xFFFFFC02`, scale 4) |
+| `0xFFFF7000–0xFFFFFFFF` | x86: implicit kernel calls (FIRST_METHOD `0xFFFFFE00`, scale 2) |
+| `0xFFFFC000–0xFFFFCFFF` | ARM: KData page: `[PUserKData]` = TLS array of the current thread, `[PUserKData+8]` = thread id, `[PUserKData+0xC]` = process id, `PUserKData` = `0xFFFFC800` |
+
+The executable sets the layout (`kernel::set_arch`, called by the loader before any thread exists). On x86, FS points
+at a 16-byte block below each thread's TLS slots whose first word heads the thread's SEH chain (the emulator's own
+choice; CE's x86 FS layout is not public).
 
 ## Core API (wince-core, used by wince-hle)
 
 `wince_core::Core` is instance-based, with no global state.
 
-- `Core::new()`
-- `reg(i)`, `set_reg(i, v)`, `cpsr()`, `set_cpsr(v)`. r15 is the address of the next instruction.
+- `Core::new()` (ARM), `Core::with_arch(ARCH_*)`, `set_arch(arch)`, `arch()`, `reset_registers()`
+- `reg(i)`, `set_reg(i, v)` by the architecture's register index (ARM r0..r15, MIPS GPRs + `MIPS_PC/HI/LO`, x86
+  `X86_EAX`..`X86_GS_BASE`), `pc()`, `branch_to(addr)` (interworking: bit 0 = Thumb / MIPS16e), `cpsr()`,
+  `set_cpsr(v)` (ARM). ARM r15 is the address of the next instruction.
+- `save_context() -> [u32; CONTEXT_WORDS]`, `restore_context(..)`: the whole CPU state for thread switches.
+- `fpr(i)`, `set_fpr(i, v)` (MIPS CP1), `fpu_push(v)`, `fpu_pop()` (x87 stack).
 - `run(max_insns) -> u32`: returns `EXIT_*`. Read the details with `exit_args() -> (u32, u32)`.
 - `insn_count() -> u64`
 - `pte(addr)`, `set_pte(addr, v)`
 - `alloc_frame()`, `alloc_frames(n)` (contiguous), `free_frame(off)`, `frames_in_use()`, `host_slice(off, len) -> &mut [u8]`
 - `invalidate(addr, len)`
 
-Constants live in `wince_core::abi` (PTE_*, EXIT_*, FAULT_*, CPSR_*, ST_*). Native frames never move. The C API is
+Constants live in `wince_core::abi` (ARCH_*, PTE_*, EXIT_*, FAULT_*, ARITH_*, CPSR_*, ST_*, MIPS_*, X86_*). Native frames never move. The C API is
 `wce_core_*` in `core/include/wince_core.h`.
 
 ## Emulator C API (wince-ffi, `ffi/include/wince.h`)
@@ -182,7 +207,7 @@ that exceeds the capacity, Rust grows its buffer and calls again.
 | `wave_reset` / `wave_close` | `(id)` | reset drops everything queued or playing |
 | `font_metrics` | `(face_ptr, face_len, height, weight, italic, out_ptr)` | writes 5 i32: ascent, descent, internal_leading, avg_char_width, max_char_width |
 | `font_glyph` | `(face_ptr, face_len, height, weight, italic, ch u32, out_ptr, out_cap) -> i32` | -1 = none; else needed size `20 + w*h`: header 5 i32 (width, height, left, top, advance), then alpha bytes |
-| `host_call` | `(id, dll_ptr, dll_len, name_ptr, name_len, args_ptr, out_ptr) -> i32` | a plugin host DLL export as call `id`: args = 8 u32 (R0..R3, then stack words); -1 = not implemented; 2 = pending (async: it reports with `wce_host_next` / `wce_host_settle`); else writes `u32 ret, u32 last_error` at out, 1 = set last_error, 0 = leave it |
+| `host_call` | `(id, dll_ptr, dll_len, name_ptr, name_len, args_ptr, out_ptr) -> i32` | a plugin host DLL export as call `id`: args = the first 8 argument words (as `ApiCall::arg` reads them for the process's CPU); -1 = not implemented; 2 = pending (async: it reports with `wce_host_next` / `wce_host_settle`); else writes `u32 ret, u32 last_error` at out, 1 = set last_error, 0 = leave it |
 | `host_next` | `(id, value)` | the value of pending call `id`'s `ctx.next()` (guest memory is reachable while it runs) |
 | `emit` | `(json_ptr, json_len)` | `{"type":"state","state":"running|exited|crashed|idle","detail"}`, `{"type":"crash","reason","pc","regs":[17],"backtrace":[..]}`, `{"type":"stats","mips","frames","apiCalls"}` |
 

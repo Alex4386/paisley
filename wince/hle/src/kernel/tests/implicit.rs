@@ -1,12 +1,39 @@
 //! Implicit kernel calls: guest code that jumps to PRIV_IMPLICIT_CALL(hid, mid) instead of a coredll import.
 
 use super::util::*;
+use crate::kernel::arch::ArchLayout;
 use crate::kernel::implicit;
 use crate::kernel::{self, constants::*};
+use wince_core::abi::{ARCH_ARM, ARCH_MIPS, ARCH_X86};
 
-/// psyscall.h PRIV_IMPLICIT_CALL(hid, mid).
+/// psyscall.h PRIV_IMPLICIT_CALL(hid, mid) on ARM.
 fn implicit_call(hid: u32, mid: u32) -> u32 {
-    FIRST_METHOD - ((hid << HANDLE_SHIFT) | mid) * APICALL_SCALE
+    FIRST_METHOD_ARM - ((hid << HANDLE_SHIFT) | mid) * APICALL_SCALE_ARM
+}
+
+fn arm() -> ArchLayout {
+    ArchLayout::new(ARCH_ARM, false)
+}
+
+#[test]
+fn kernel_call_ranges_follow_the_cpu() {
+    // psyscall.h: MIPS FIRST_METHOD 0xFFFFFC02 / scale 4, x86 0xFFFFFE00 / scale 2.
+    let mips = ArchLayout::new(ARCH_MIPS, false);
+    let terminate = FIRST_METHOD_MIPS - ((SH_CURPROC << HANDLE_SHIFT) | ID_PROC_TERMINATE) * APICALL_SCALE_MIPS;
+    assert!(implicit::is_kernel_call(&mips, terminate));
+    assert_eq!(implicit::decode(&mips, terminate), Some((SH_CURPROC, ID_PROC_TERMINATE)));
+    let x86 = ArchLayout::new(ARCH_X86, false);
+    let terminate = FIRST_METHOD_X86 - ((SH_CURPROC << HANDLE_SHIFT) | ID_PROC_TERMINATE) * APICALL_SCALE_X86;
+    assert!(implicit::is_kernel_call(&x86, terminate));
+    assert_eq!(implicit::decode(&x86, terminate), Some((SH_CURPROC, ID_PROC_TERMINATE)));
+    // The x86 range runs to the end of the address space; ARM's ends at its METHOD_CALL page.
+    assert!(implicit::is_kernel_call(&x86, 0xFFFF_FFFE));
+    assert_eq!(x86.kernel_call_end(), 1 << 32);
+    assert!(!implicit::is_kernel_call(&arm(), 0xFFFF_FFFE));
+    // KData: 0xFFFFC800 on ARM, 0x5800 elsewhere (kfuncs.h).
+    assert_eq!(arm().kdata, 0xFFFF_C800);
+    assert_eq!(mips.kdata, 0x5800);
+    assert_eq!(x86.kdata_tid(), 0x5808);
 }
 
 /// ID_PROC_TERMINATE and ID_THREAD_GETTHREADPRIO (psyscall.h).
@@ -18,14 +45,14 @@ fn decodes_the_crt_exit_address() {
     // A statically linked CE C runtime ends the process with a jump to 0xF000F7F8.
     let pc = implicit_call(SH_CURPROC, ID_PROC_TERMINATE);
     assert_eq!(pc, 0xF000_F7F8);
-    assert!(implicit::is_kernel_call(pc));
-    assert_eq!(implicit::decode(pc), Some((SH_CURPROC, ID_PROC_TERMINATE)));
+    assert!(implicit::is_kernel_call(&arm(), pc));
+    assert_eq!(implicit::decode(&arm(), pc), Some((SH_CURPROC, ID_PROC_TERMINATE)));
     assert_eq!(implicit::api_name(SH_CURPROC, ID_PROC_TERMINATE), Some("TerminateProcess"));
     assert_eq!(implicit::api_name(SH_CURTHREAD, ID_THREAD_GETTHREADPRIO), Some("GetThreadPriority"));
     assert_eq!(implicit::api_name(SH_CURPROC, ID_ALLHANDLE_FREE), Some("CloseHandle"));
     assert_eq!(implicit::api_name(SH_WIN32, ID_HCALL0), None);
     // HLE thunks start above the kernel call range.
-    assert!(!implicit::is_kernel_call(crate::loader::constants::THUNK_BASE));
+    assert!(!implicit::is_kernel_call(&arm(), crate::loader::constants::THUNK_BASE));
 }
 
 #[test]

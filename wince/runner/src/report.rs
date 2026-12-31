@@ -61,12 +61,12 @@ pub fn print_summary(s: &Summary) {
         println!("hle stats:   {api} API calls, {frames} frames, {mips:.2} MIPS (as reported by the emulator)");
     }
     for c in &sh.crashes {
-        if let HostEvent::Crash { reason, pc, regs, backtrace } = c {
+        if let HostEvent::Crash { reason, pc, regs, reg_names, backtrace } = c {
             println!("---- crash: {reason}");
-            println!("pc = {pc:#010x}  cpsr = {:#010x}", regs[16]);
-            for row in 0..4 {
-                let line: Vec<String> = (0..4).map(|i| row * 4 + i).map(|r| format!("r{r:<2}= {:#010x}", regs[r])).collect();
-                println!("  {}", line.join("  "));
+            println!("pc = {pc:#010x}");
+            let cells: Vec<String> = reg_names.iter().zip(regs).map(|(n, v)| format!("{n:<6}= {v:#010x}")).collect();
+            for row in cells.chunks(4) {
+                println!("  {}", row.join("  "));
             }
             if !backtrace.is_empty() {
                 println!("backtrace:");

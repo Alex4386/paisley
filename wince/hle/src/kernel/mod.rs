@@ -2,6 +2,8 @@
 //! Owner: kernel agent. The pub signatures in this file are the contract other modules call: keep them.
 //! Add submodules freely (sched.rs, threads.rs, heap.rs, vm.rs, mapping.rs, sync.rs, time.rs, handles.rs, ...).
 
+pub mod arch;
+pub(crate) mod callconv;
 pub mod constants;
 pub(crate) mod cpu;
 mod crash;
@@ -32,6 +34,8 @@ use crate::emu::{Emu, StepResult};
 use std::any::Any;
 use wince_core::abi::{PTE_PRESENT, PTE_TRAP};
 
+pub use arch::set_arch;
+
 pub type ThreadId = u32;
 
 /// Overridable lookups (tests run the kernel without a loader).
@@ -61,6 +65,8 @@ pub struct KernelState {
     hooks: Hooks,
     /// Guest PC sampling (`profile::start`), None when off.
     pub(crate) profile: Option<profile::PcProfile>,
+    /// Per-CPU addresses of the process (arch::set_arch).
+    pub(crate) layout: arch::ArchLayout,
 }
 
 /// Anything a HANDLE refers to. Objects from other modules (fs files, find handles, serial ports) implement it too.
@@ -82,16 +88,13 @@ pub trait KernelObject: Any {
 /// Maps the KData page and the kernel trap page. Called once by Emu::new.
 pub fn init(emu: &mut Emu) {
     emu.kernel.sched.boot_ms = emu.plat.now_ms();
-    let kdata = cpu::alloc_frame(emu);
-    cpu::set_pte(emu, constants::KDATA_PAGE, kdata | PTE_PRESENT);
-    emu.kernel.threads.kdata_frame = kdata;
-    threads::update_kdata(emu);
+    emu.kernel.threads.kdata_frame = cpu::alloc_frame(emu);
     let trap = cpu::alloc_frame(emu);
     cpu::set_pte(emu, constants::KTRAP_PAGE, trap | PTE_PRESENT | PTE_TRAP);
-    // Implicit kernel calls (implicit.rs) trap on fetch too; their pages hold no data, so they share one frame.
-    for page in (constants::IMPLICIT_CALL_PAGE..constants::METHOD_CALL_END).step_by(constants::PAGE as usize) {
-        cpu::set_pte(emu, page, trap | PTE_PRESENT | PTE_TRAP);
-    }
+    // KData and the implicit kernel call range (implicit.rs), at the ARM addresses until arch::set_arch moves them.
+    let layout = emu.kernel.layout;
+    arch::map_pages(emu, &layout);
+    threads::update_kdata(emu);
     // The process heap is reserved lazily, after the loader has placed the exe.
 }
 
@@ -117,8 +120,8 @@ pub fn next_wake_ms(emu: &mut Emu) -> f64 {
     sched::next_wake_ms(emu)
 }
 
-/// Synchronously runs guest code at `addr` (Thumb if bit 0) with `args` (R0..R3, then the stack) on the current
-/// thread and returns R0. Nests. Used for WndProcs, DllMain, qsort comparators, EnumFontFamilies callbacks, ...
+/// Synchronously runs guest code at `addr` (Thumb / MIPS16e if bit 0) with word `args` (passed as the CPU's calling
+/// convention does) on the current thread and returns its result register. Nests. Used for WndProcs, DllMain, qsort comparators, EnumFontFamilies callbacks, ...
 pub fn call_guest(emu: &mut Emu, addr: u32, args: &[u32]) -> u32 {
     sched::call_guest(emu, addr, args)
 }
@@ -136,9 +139,9 @@ pub fn end_thread(emu: &mut Emu, tid: ThreadId) {
     }
 }
 
-/// Ends the current API call by jumping to guest code at `addr` (Thumb if bit 0) with `args` in R0..R3, leaving LR
-/// untouched: the guest function returns straight to the API's caller with its own R0 as the API result. Only valid
-/// in the API the trap handler invoked for the guest (`is_direct_trap`), with at most 4 word arguments.
+/// Ends the current API call by jumping to guest code at `addr` (Thumb / MIPS16e if bit 0) with four word `args`:
+/// the guest function returns straight to the API's caller with its own result as the API result (callconv.rs).
+/// Only valid in the API the trap handler invoked for the guest (`is_direct_trap`).
 /// Unlike call_guest this leaves no Rust frame behind, so the callee may block, run modal loops or never return.
 /// True if `c` is the call the trap handler made for guest code on its own thread (not a call the HLE made
 /// internally, and no guest code has run since it started), so `tail_call` may end it.
@@ -147,10 +150,7 @@ pub fn is_direct_trap(emu: &Emu, c: &crate::api::ApiCall) -> bool {
 }
 
 pub fn tail_call(emu: &mut Emu, addr: u32, args: &[u32; 4]) -> crate::api::ApiResult {
-    for (i, a) in args.iter().enumerate() {
-        cpu::set_reg(emu, i, *a);
-    }
-    cpu::set_pc_interwork(emu, addr);
+    callconv::tail_call(emu, addr, args);
     crate::api::ApiResult::NoReturn
 }
 

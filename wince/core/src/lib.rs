@@ -1,4 +1,4 @@
-//! wince-core: ARMv4T (ARM + Thumb) user-mode interpreter with a software page table and a frame arena.
+//! wince-core: ARMv4T (ARM + Thumb), MIPS and x86 user-mode interpreters with a software page table and a frame arena.
 //!
 //! Public surface used by wince-hle: see wince/ARCHITECTURE.md ("Core API"). The same functionality is exported as
 //! a handle-based C API (`wce_core_*`, see `include/wince_core.h` and `capi.rs`).
@@ -28,7 +28,9 @@ mod arm_mem;
 pub mod capi;
 mod cpu;
 mod mem;
+mod mips;
 mod thumb;
 mod thumb_mem;
+mod x86;
 
 pub use cpu::Core;

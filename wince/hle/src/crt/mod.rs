@@ -26,6 +26,7 @@ mod math;
 mod misc;
 mod nls;
 mod printf_api;
+mod setjmp;
 mod stdio;
 mod stdio_fmt;
 mod strings;

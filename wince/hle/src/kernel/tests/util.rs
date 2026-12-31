@@ -2,6 +2,7 @@
 
 use crate::api::{ApiCall, ApiDef, ApiFn, ApiResult};
 use crate::emu::{Config, Emu};
+use crate::kernel::constants::{KDATA_PID_OFS, KDATA_TID_OFS, KDATA_TLS_OFS, PUSER_KDATA_ARM};
 use crate::kernel::cpu;
 use crate::testing::{FakeLog, FakePlatform, fake_emu_with};
 use std::cell::RefCell;
@@ -186,11 +187,17 @@ pub fn call_def(emu: &mut Emu, def: ApiDef, args: &[u32], retry: u32, timed_out:
     (def.func)(emu, &mut c)
 }
 
+/// KData addresses of an ARM process (the kernel's layout until an executable picks another CPU).
+pub const KDATA_TLS: u32 = PUSER_KDATA_ARM + KDATA_TLS_OFS;
+pub const KDATA_TID: u32 = PUSER_KDATA_ARM + KDATA_TID_OFS;
+pub const KDATA_PID: u32 = PUSER_KDATA_ARM + KDATA_PID_OFS;
+
 pub fn ret(r: ApiResult) -> u32 {
     match r {
         ApiResult::Ret(v) => v,
         ApiResult::Void => 0,
         ApiResult::Ret64(lo, _) => lo,
+        r @ ApiResult::RetFloat { .. } => r.words().0,
         ApiResult::Block(_) => panic!("unexpected Block"),
         ApiResult::NoReturn => panic!("unexpected NoReturn"),
     }

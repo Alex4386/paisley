@@ -40,10 +40,13 @@ export function clockText(d: Date): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-/** r0..r15 then cpsr, as "r0  = 0x00000000" lines for the crash report. */
-export function formatRegisters(regs: readonly number[]): string[] {
+/** Register lines ("r0   = 0x00000000") for the crash report. `names` comes with the crash (MIPS and x86 have their
+ * own); without it the registers are ARM's r0..r15 then cpsr. */
+export function formatRegisters(regs: readonly number[], names?: readonly string[]): string[] {
+  const arm = (i: number) => (i < 16 ? (i === 13 ? 'sp' : i === 14 ? 'lr' : i === 15 ? 'pc' : `r${i}`) : 'cpsr');
+  const width = Math.max(4, ...(names ?? []).map((n) => n.length));
   return regs.map((v, i) => {
-    const name = i < 16 ? (i === 13 ? 'sp' : i === 14 ? 'lr' : i === 15 ? 'pc' : `r${i}`) : 'cpsr';
-    return `${name.padEnd(4)} = 0x${(v >>> 0).toString(16).padStart(8, '0')}`;
+    const name = names?.[i] ?? arm(i);
+    return `${name.padEnd(width)} = 0x${(v >>> 0).toString(16).padStart(8, '0')}`;
   });
 }

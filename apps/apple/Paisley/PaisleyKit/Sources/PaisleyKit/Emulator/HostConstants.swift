@@ -171,7 +171,7 @@ enum HostConstants {
     static let codeChunkBytes = 16 << 10
     static let maxSdpBytes = 256 << 10
 
-    /// {"type":"crash"} "regs": R0..R15 and CPSR (wince.h).
+    /// {"type":"crash"} "regs" without "regNames": ARM's R0..R15 and CPSR (wince.h).
     static let crashRegisterCount = 17
     /// Screen sizes offered in a device's settings (the browser shell's RESOLUTION_PRESETS) and the limits of a custom
     /// size (MIN_SCREEN_DIM / MAX_SCREEN_DIM).

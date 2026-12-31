@@ -92,6 +92,27 @@ pub const ULONG_MAX: u32 = u32::MAX;
 pub const JB_R4: u32 = 0;
 pub const JB_SP: u32 = 8;
 pub const JB_LR: u32 = 9;
+// x86 (setjmp.h: _JBLEN 16 ints): the _JUMP_BUFFER order Ebp, Ebx, Edi, Esi, Esp, Eip, Registration (FS:[0]).
+pub const JB_X86_EBP: u32 = 0;
+pub const JB_X86_EBX: u32 = 1;
+pub const JB_X86_EDI: u32 = 2;
+pub const JB_X86_ESI: u32 = 3;
+pub const JB_X86_ESP: u32 = 4;
+pub const JB_X86_EIP: u32 = 5;
+pub const JB_X86_REGISTRATION: u32 = 6;
+// MIPS (the buffer is at least 16 doubles): $s0..$s7 at words 0..7, $s8 at 8, $gp 9, $sp 10, $ra 11, then $f20..$f31
+// (low words) at 12..23 for hardware-FPU images. Our layout.
+pub const JB_MIPS_S0: u32 = 0;
+pub const JB_MIPS_S8: u32 = 8;
+pub const JB_MIPS_GP: u32 = 9;
+pub const JB_MIPS_SP: u32 = 10;
+pub const JB_MIPS_RA: u32 = 11;
+pub const JB_MIPS_F20: u32 = 12;
+/// MIPS callee-saved registers: $s0..$s7 are 16..23, $s8 is 30; $f20..$f31 are the callee-saved FPRs.
+pub const MIPS_S0: usize = 16;
+pub const MIPS_S8: usize = 30;
+pub const MIPS_F20: usize = 20;
+pub const MIPS_SAVED_FPRS: u32 = 12;
 
 /// wsprintfW never writes more than 1024 characters (winuser.h documentation).
 pub const WSPRINTF_MAX: usize = 1024;

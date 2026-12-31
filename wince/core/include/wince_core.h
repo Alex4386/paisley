@@ -1,5 +1,6 @@
 /*
- * wince_core.h - C API of wince-core, an ARMv4T (ARM + Thumb) user-mode interpreter with a software page table.
+ * wince_core.h - C API of wince-core: ARMv4T (ARM + Thumb), MIPS and x86 user-mode interpreters with a software page
+ * table.
  *
  * Link against the static library (wince_core.lib / libwince_core.a) or the shared library built by
  * `cargo build --release -p wince-core`. On wasm32 the same functions are the module's exports.
@@ -26,7 +27,12 @@
 extern "C" {
 #endif
 
-#define WCE_CORE_ABI_VERSION 1u
+#define WCE_CORE_ABI_VERSION 2u
+
+/* Architectures (wce_core_new_arch) */
+#define WCE_ARCH_ARM 0u
+#define WCE_ARCH_MIPS 1u
+#define WCE_ARCH_X86 2u
 
 /* Pages */
 #define WCE_PAGE_SHIFT 12u
@@ -45,7 +51,8 @@ extern "C" {
 #define WCE_PTE_FLAGS_MASK 0xFFFu
 #define WCE_PTE_FRAME_MASK 0xFFFFF000u
 
-/* Register indices */
+/* Register indices. MIPS: 0..31 GPRs, then PC 32, HI 33, LO 34. x86: EAX ECX EDX EBX ESP EBP ESI EDI = 0..7,
+ * EIP 8, EFLAGS 9, FS base 10, GS base 11. ARM: */
 #define WCE_REG_SP 13u
 #define WCE_REG_LR 14u
 #define WCE_REG_PC 15u
@@ -64,9 +71,17 @@ extern "C" {
 #define WCE_EXIT_TRAP 1u       /* fetch from a WCE_PTE_TRAP page: (pc, 0); PC = target, T as the branch set it */
 #define WCE_EXIT_FAULT 2u      /* page not present / not writable: (address, WCE_FAULT_* flags) */
 #define WCE_EXIT_UNDEF 3u      /* undefined or coprocessor instruction: (pc, instruction) */
-#define WCE_EXIT_SWI 4u        /* SWI: (pc, comment field: imm24 in ARM, imm8 in Thumb) */
-#define WCE_EXIT_BKPT 5u       /* BKPT: (pc, instruction) */
+#define WCE_EXIT_SWI 4u        /* SWI / SYSCALL / INT n: (pc, comment field / code / n) */
+#define WCE_EXIT_BKPT 5u       /* BKPT / BREAK / INT3: (pc, instruction / code / 3) */
 #define WCE_EXIT_BREAKPOINT 6u /* PC reached the breakpoint: (pc, 0) */
+#define WCE_EXIT_ARITH 7u      /* arithmetic exception: (pc, WCE_ARITH_*) */
+#define WCE_EXIT_ALIGN 8u      /* misaligned access (MIPS): (address, WCE_FAULT_* flags) */
+
+/* Arithmetic exceptions (arg1 of WCE_EXIT_ARITH) */
+#define WCE_ARITH_DIV_ZERO 1u
+#define WCE_ARITH_OVERFLOW 2u
+#define WCE_ARITH_TRAP 3u
+#define WCE_ARITH_FLOAT 4u
 
 /* Fault flags (arg1 of WCE_EXIT_FAULT); 0 = data read */
 #define WCE_FAULT_WRITE 0x1u
@@ -80,9 +95,10 @@ uint32_t wce_core_abi_version(void);
 
 /* Create / destroy. A new core: registers 0, CPSR = user mode, ARM state, nothing mapped. */
 WceCore *wce_core_new(void);
+WceCore *wce_core_new_arch(uint32_t arch);
 void wce_core_free(WceCore *c);
 
-/* Registers. i = 0..15 (other indices: reads return 0, writes are ignored). */
+/* Registers by the architecture's index (other indices: reads return 0, writes are ignored). CPSR is ARM only. */
 uint32_t wce_core_reg(WceCore *c, uint32_t i);
 void wce_core_set_reg(WceCore *c, uint32_t i, uint32_t v);
 uint32_t wce_core_cpsr(WceCore *c);

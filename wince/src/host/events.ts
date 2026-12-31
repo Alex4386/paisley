@@ -36,6 +36,7 @@ export function parseEmit(json: string): EmitEvent {
           reason: typeof o.reason === 'string' ? o.reason : 'unknown crash',
           pc: num(o.pc) >>> 0,
           regs: Array.isArray(o.regs) ? o.regs.map((r) => num(r) >>> 0) : [],
+          ...(Array.isArray(o.regNames) ? { regNames: o.regNames.map((n) => String(n)) } : {}),
           backtrace: Array.isArray(o.backtrace) ? o.backtrace.map((b) => String(b)) : [],
         },
       };

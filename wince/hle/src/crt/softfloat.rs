@@ -164,8 +164,10 @@ mod tests {
     }
     fn bits(r: ApiResult) -> (u32, u32) {
         match r {
-            ApiResult::Ret(v) => (v, 0),
-            ApiResult::Ret64(a, b) => (a, b),
+            ApiResult::Ret(_) | ApiResult::Ret64(..) | ApiResult::RetFloat { .. } => {
+                let (lo, hi) = r.words();
+                (lo, hi.unwrap_or(0))
+            }
             _ => panic!(),
         }
     }

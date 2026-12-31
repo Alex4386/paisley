@@ -88,7 +88,7 @@ export function ExitDialog({ report, onClose }: { report: ExitReport | null; onC
   if (!report) return null;
   const crashed = report.state === 'crashed';
   const c = report.crash;
-  const regs = c ? formatRegisters(c.regs) : [];
+  const regs = c ? formatRegisters(c.regs, c.regNames) : [];
   const details = c ? `PC ${hex(c.pc)}\n\n${regs.join('\n')}${c.backtrace.length ? `\n\nBacktrace:\n${c.backtrace.join('\n')}` : ''}` : '';
   const summary = `${report.exe || 'The program'} ${crashed ? 'crashed' : 'exited'}.${report.detail ? ` ${report.detail}` : ''}${c ? ` ${c.reason}` : ''}`;
   const copy = async () => {

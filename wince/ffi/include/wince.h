@@ -161,7 +161,8 @@ typedef struct WcePlatform {
 
     /* UI notifications, UTF-8 JSON:
      *   {"type":"state","state":"running|exited|crashed|idle","detail":"..."}
-     *   {"type":"crash","reason":"...","pc":N,"regs":[17 numbers],"backtrace":["..."]}
+     *   {"type":"crash","reason":"...","pc":N,"regs":[N,...],"regNames":["r0",...],"backtrace":["..."]}
+     *     (regs/regNames: ARM r0..pc + cpsr, MIPS zero..ra + pc/hi/lo, x86 eax..edi + eip/eflags/fs)
      *   {"type":"stats","mips":N,"frames":N,"apiCalls":N} */
     void (*emit)(void *user, const char *json, size_t json_len);
 
@@ -176,7 +177,8 @@ typedef struct WcePlatform {
 
     /* Plugin host DLLs (config "hostDlls" entries with "exports"): runs export `name` of DLL `dll` (lower-case file
      * name, e.g. "oem.dll") as call `id` (unique in the process) on the emulator thread. args: WCE_HOST_CALL_ARGS
-     * words (R0..R3, then stack words; the callee's arity is unknown). Write the return value to out[0]; return
+     * words (as the CPU's calling convention passes them: ARM R0..R3, MIPS $a0..$a3, then stack words; x86 all
+     * stack words; the callee's arity is unknown). Write the return value to out[0]; return
      * WCE_HOST_CALL_OK, or WCE_HOST_CALL_SET_ERROR with the thread's last error in out[1], or WCE_HOST_CALL_MISSING
      * when the export is not implemented (a plugin over a built-in DLL then gets the built-in export). An
      * asynchronous export returns WCE_HOST_CALL_PENDING: the calling guest thread waits in the API until the host

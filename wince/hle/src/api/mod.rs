@@ -46,8 +46,11 @@ pub struct WaitSpec {
 pub enum ApiResult {
     /// R0 = value.
     Ret(u32),
-    /// R0 = lo, R1 = hi (doubles, __int64).
+    /// R0 = lo, R1 = hi (__int64; doubles of ARM runtime helpers that work on raw bits).
     Ret64(u32, u32),
+    /// A float (`single`) or double result, returned where the CPU's convention puts one (R0/R1, $v0/$v1 or $f0,
+    /// ST(0)).
+    RetFloat { v: f64, single: bool },
     /// void: R0 = 0.
     Void,
     /// Suspend the thread; the trap re-executes when it wakes, with `retry + 1` and `timed_out` set.
@@ -62,11 +65,20 @@ impl ApiResult {
         ApiResult::Ret(b as u32)
     }
     pub fn f64(v: f64) -> ApiResult {
-        let b = v.to_bits();
-        ApiResult::Ret64(b as u32, (b >> 32) as u32)
+        ApiResult::RetFloat { v, single: false }
     }
     pub fn f32(v: f32) -> ApiResult {
-        ApiResult::Ret(v.to_bits())
+        ApiResult::RetFloat { v: v as f64, single: true }
+    }
+    /// The words a 32-bit-register convention returns (R0, R1): (lo, hi). Non-value results give (0, None).
+    pub fn words(&self) -> (u32, Option<u32>) {
+        match *self {
+            ApiResult::Ret(v) => (v, None),
+            ApiResult::Ret64(lo, hi) => (lo, Some(hi)),
+            ApiResult::RetFloat { v, single: true } => ((v as f32).to_bits(), None),
+            ApiResult::RetFloat { v, single: false } => (v.to_bits() as u32, Some((v.to_bits() >> 32) as u32)),
+            _ => (0, None),
+        }
     }
 }
 
@@ -79,27 +91,34 @@ pub struct ApiCall {
     pub retry: u32,
     /// The re-invocation happened because the WaitSpec timeout elapsed.
     pub timed_out: bool,
-    /// SP at the time of the call (stack arguments start here).
+    /// Address of the fifth argument word: ARM SP, MIPS SP + 16 (past the home area), x86 ESP + 20.
     pub sp: u32,
-    /// R0..R3 at the time of the call.
+    /// The first four argument words (ARM R0..R3, MIPS $a0..$a3, x86 [ESP + 4..20]).
     pub regs: [u32; 4],
 }
 
 impl ApiCall {
-    /// i-th 32-bit argument word: R0..R3, then [SP + 4*(i-4)].
+    /// i-th 32-bit argument word: regs[0..4], then [sp + 4*(i-4)].
     pub fn arg(&self, emu: &mut Emu, i: usize) -> u32 {
         if i < 4 { self.regs[i] } else { crate::mem::r32(emu, self.sp.wrapping_add(4 * (i as u32 - 4))) }
     }
     pub fn arg_i(&self, emu: &mut Emu, i: usize) -> i32 {
         self.arg(emu, i) as i32
     }
-    /// A double in words i (low) and i+1 (high). WinCE ARM does not align doubles to an even word.
+    /// A double in words i (low) and i+1 (high). WinCE ARM does not align doubles to an even word. MIPS
+    /// hardware-FPU images pass a leading one in $f12/$f14.
     pub fn arg_f64(&self, emu: &mut Emu, i: usize) -> f64 {
+        if let Some(v) = crate::kernel::callconv::mips_fp_arg(emu, i, false) {
+            return v;
+        }
         let lo = self.arg(emu, i) as u64;
         let hi = self.arg(emu, i + 1) as u64;
         f64::from_bits(lo | (hi << 32))
     }
     pub fn arg_f32(&self, emu: &mut Emu, i: usize) -> f32 {
+        if let Some(v) = crate::kernel::callconv::mips_fp_arg(emu, i, true) {
+            return v as f32;
+        }
         f32::from_bits(self.arg(emu, i))
     }
     pub fn set_last_error(&self, emu: &mut Emu, code: u32) {

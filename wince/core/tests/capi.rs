@@ -5,6 +5,26 @@ use common::*;
 use wince_core::capi::*;
 
 #[test]
+fn c_api_makes_mips_and_x86_cores() {
+    unsafe {
+        let c = wce_core_new_arch(ARCH_X86);
+        let code = wce_core_alloc_frame(c);
+        wce_core_set_pte(c, 0x10000, code | PTE_PRESENT | PTE_EXEC);
+        // mov eax, 42; int 0x21
+        let prog = [0xB8, 42, 0, 0, 0, 0xCD, 0x21];
+        std::ptr::copy_nonoverlapping(prog.as_ptr(), wce_core_host_ptr(c, code), prog.len());
+        wce_core_set_reg(c, X86_EIP as u32, 0x10000);
+        assert_eq!(wce_core_run(c, 10), EXIT_SWI);
+        assert_eq!(wce_core_reg(c, X86_EAX as u32), 42);
+        wce_core_free(c);
+        let m = wce_core_new_arch(ARCH_MIPS);
+        wce_core_set_reg(m, MIPS_HI as u32, 7);
+        assert_eq!(wce_core_reg(m, MIPS_HI as u32), 7);
+        wce_core_free(m);
+    }
+}
+
+#[test]
 fn c_api_round_trip() {
     unsafe {
         assert_eq!(wce_core_abi_version(), ABI_VERSION);

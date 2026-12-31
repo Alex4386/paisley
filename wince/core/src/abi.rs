@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 
 /// Version of the core ABI (constants, C API and run/exit semantics). Bump on any incompatible change.
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
 pub const PAGE_SHIFT: u32 = 12;
 pub const PAGE_SIZE: u32 = 1 << PAGE_SHIFT;
@@ -28,7 +28,47 @@ pub const PTE_RESERVED: u32 = 1 << 7;
 pub const PTE_FLAGS_MASK: u32 = 0xfff;
 pub const PTE_FRAME_MASK: u32 = 0xffff_f000;
 
-// Register indices (reg/set_reg). ST_CPSR and above are only meaningful to front ends that keep a flat state array.
+// Instruction set architectures (Core::with_arch). Each runs 32-bit little-endian user-mode code.
+/// ARMv4T: ARM and Thumb.
+pub const ARCH_ARM: u32 = 0;
+/// MIPS (MIPS I-IV with 64-bit GPRs, CP1 FPU, MIPS16e), little-endian.
+pub const ARCH_MIPS: u32 = 1;
+/// IA-32 (i486/Pentium integer ISA, CMOV, x87 FPU) in a flat 32-bit address space.
+pub const ARCH_X86: u32 = 2;
+
+/// Words of a saved CPU context (save_context / restore_context): registers, flags and FPU state of any
+/// architecture. The layout inside is the architecture's own.
+pub const CONTEXT_WORDS: usize = 128;
+
+// MIPS register indices for reg/set_reg: 0..=31 are the GPRs (low 32 bits; set_reg sign-extends to 64).
+pub const MIPS_PC: usize = 32;
+pub const MIPS_HI: usize = 33;
+pub const MIPS_LO: usize = 34;
+/// MIPS GPR numbers of the o32 calling convention.
+pub const MIPS_V0: usize = 2;
+pub const MIPS_V1: usize = 3;
+pub const MIPS_A0: usize = 4;
+pub const MIPS_T9: usize = 25;
+pub const MIPS_GP: usize = 28;
+pub const MIPS_SP: usize = 29;
+pub const MIPS_RA: usize = 31;
+
+// x86 register indices for reg/set_reg: 0..=7 in instruction-encoding order.
+pub const X86_EAX: usize = 0;
+pub const X86_ECX: usize = 1;
+pub const X86_EDX: usize = 2;
+pub const X86_EBX: usize = 3;
+pub const X86_ESP: usize = 4;
+pub const X86_EBP: usize = 5;
+pub const X86_ESI: usize = 6;
+pub const X86_EDI: usize = 7;
+pub const X86_EIP: usize = 8;
+pub const X86_EFLAGS: usize = 9;
+/// Base address of the FS segment (the only non-flat segment; ES/CS/SS/DS have base 0, GS likewise).
+pub const X86_FS_BASE: usize = 10;
+pub const X86_GS_BASE: usize = 11;
+
+// ARM register indices (reg/set_reg). ST_CPSR and above are only meaningful to front ends that keep a flat state array.
 pub const STATE_WORDS: usize = 32;
 pub const ST_R0: usize = 0;
 pub const ST_SP: usize = 13;
@@ -62,12 +102,25 @@ pub const EXIT_TRAP: u32 = 1;
 pub const EXIT_FAULT: u32 = 2;
 /// Undefined or unsupported instruction, including coprocessor instructions. (pc, instruction)
 pub const EXIT_UNDEF: u32 = 3;
-/// SWI. (pc, comment field: imm24 in ARM state, imm8 in Thumb state)
+/// System call instruction: ARM SWI (pc, imm24 / Thumb imm8), MIPS SYSCALL (pc, code), x86 INT n (pc, n).
 pub const EXIT_SWI: u32 = 4;
-/// BKPT. (pc, instruction)
+/// Breakpoint instruction: ARM BKPT (pc, instruction), MIPS BREAK (pc, code), x86 INT3 (pc, 3).
 pub const EXIT_BKPT: u32 = 5;
 /// PC reached the address set with set_breakpoint. (pc, 0)
 pub const EXIT_BREAKPOINT: u32 = 6;
+/// An arithmetic exception the hardware raises: (pc, ARITH_*). PC stays on the instruction.
+pub const EXIT_ARITH: u32 = 7;
+/// A misaligned data access on an architecture that faults on it (MIPS): (address, FAULT_* flags).
+pub const EXIT_ALIGN: u32 = 8;
+
+/// Integer division by zero (x86 DIV/IDIV).
+pub const ARITH_DIV_ZERO: u32 = 1;
+/// Integer overflow: x86 DIV/IDIV quotient overflow and INTO, MIPS ADD/SUB/ADDI and the trap instructions.
+pub const ARITH_OVERFLOW: u32 = 2;
+/// MIPS TEQ/TNE/TGE/... trap instructions: (pc, ARITH_TRAP).
+pub const ARITH_TRAP: u32 = 3;
+/// An unmasked floating-point exception (x87 or MIPS CP1).
+pub const ARITH_FLOAT: u32 = 4;
 
 pub const FAULT_WRITE: u32 = 1 << 0;
 pub const FAULT_EXEC: u32 = 1 << 1;

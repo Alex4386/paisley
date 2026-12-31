@@ -7,7 +7,7 @@ use super::layout::*;
 use super::wndmap::{construct_cmdtarget, delete_temp_maps, from_handle_permanent, hwnd_of};
 use super::{addr, app, free, msg, wcsdup, wnd, Args, Native, INTERNAL, MFC};
 use crate::emu::Emu;
-use crate::kernel::constants::{CURRENT_THREAD_HANDLE, KDATA_TID};
+use crate::kernel::constants::CURRENT_THREAD_HANDLE;
 use crate::{kernel, mem};
 
 /// ??0CWinApp@@QAA@PBG@Z (this, lpszAppName)
@@ -25,7 +25,7 @@ fn ctor(emu: &mut Emu, a: &Args) -> Step {
     mem::w32(emu, ms + MS_APP, this);
     // GetCurrentThread / GetCurrentThreadId are kfuncs.h inlines on CE: a pseudo handle and a KData read.
     mem::w32(emu, this + TH_HTHREAD, CURRENT_THREAD_HANDLE);
-    let id = mem::r32(emu, KDATA_TID);
+    let id = mem::r32(emu, crate::kernel::arch::layout(emu).kdata_tid());
     mem::w32(emu, this + TH_THREAD_ID, id);
     done(this)
 }

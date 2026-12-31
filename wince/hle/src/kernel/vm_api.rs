@@ -235,16 +235,22 @@ fn virtual_query(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {
 }
 
 /// GlobalMemoryStatus(LPMEMORYSTATUS)
-/// GetSystemInfo(lpSystemInfo): SYSTEM_INFO of a single-core ARM device.
+/// GetSystemInfo(lpSystemInfo): SYSTEM_INFO of a single-core device with the process's CPU (an ARM920T, an R4000
+/// or a Pentium).
 fn get_system_info(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {
     let p = c.arg(emu, 0);
+    let (arch, ptype, level) = match emu.core.arch() {
+        wince_core::abi::ARCH_MIPS => (PROCESSOR_ARCHITECTURE_MIPS, PROCESSOR_MIPS_R4000, PROCESSOR_LEVEL_R4000),
+        wince_core::abi::ARCH_X86 => (PROCESSOR_ARCHITECTURE_INTEL, PROCESSOR_INTEL_PENTIUM, PROCESSOR_LEVEL_PENTIUM),
+        _ => (PROCESSOR_ARCHITECTURE_ARM, PROCESSOR_ARM920, PROCESSOR_LEVEL_ARM),
+    };
     let mut b = Vec::with_capacity(36);
-    b.extend(PROCESSOR_ARCHITECTURE_ARM.to_le_bytes());
+    b.extend(arch.to_le_bytes());
     b.extend(0u16.to_le_bytes());
-    for v in [PAGE, MIN_APP_ADDRESS, MAX_APP_ADDRESS, 1, 1, PROCESSOR_ARM920, ALLOC_GRANULARITY] {
+    for v in [PAGE, MIN_APP_ADDRESS, MAX_APP_ADDRESS, 1, 1, ptype, ALLOC_GRANULARITY] {
         b.extend(v.to_le_bytes());
     }
-    b.extend(PROCESSOR_LEVEL_ARM.to_le_bytes());
+    b.extend(level.to_le_bytes());
     b.extend(0u16.to_le_bytes());
     mem::write(emu, p, &b);
     ApiResult::Void

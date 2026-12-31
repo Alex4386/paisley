@@ -210,8 +210,8 @@ pub fn event_json(ev: &HostEvent) -> String {
         HostEvent::State { state, detail } => {
             serde_json::json!({ "type": "state", "state": state_name(*state), "detail": detail })
         }
-        HostEvent::Crash { reason, pc, regs, backtrace } => serde_json::json!({
-            "type": "crash", "reason": reason, "pc": pc, "regs": regs.to_vec(), "backtrace": backtrace,
+        HostEvent::Crash { reason, pc, regs, reg_names, backtrace } => serde_json::json!({
+            "type": "crash", "reason": reason, "pc": pc, "regs": regs, "regNames": reg_names, "backtrace": backtrace,
         }),
         HostEvent::Stats { mips, frames, api_calls } => {
             let mips = if mips.is_finite() { *mips } else { 0.0 };

@@ -5,10 +5,17 @@
 // ── Guest address space layout (ARCHITECTURE.md) ──
 pub const PAGE: u32 = 0x1000;
 // ── GetSystemInfo (winnt.h) ──
+pub const PROCESSOR_ARCHITECTURE_INTEL: u16 = 0;
+pub const PROCESSOR_ARCHITECTURE_MIPS: u16 = 1;
 pub const PROCESSOR_ARCHITECTURE_ARM: u16 = 5;
+pub const PROCESSOR_INTEL_PENTIUM: u32 = 586;
+pub const PROCESSOR_MIPS_R4000: u32 = 4000;
 pub const PROCESSOR_ARM920: u32 = 2336;
 /// ARMv4 and later report level 4.
 pub const PROCESSOR_LEVEL_ARM: u16 = 4;
+/// wProcessorLevel of a Pentium (family 5) and of an R4000.
+pub const PROCESSOR_LEVEL_PENTIUM: u16 = 5;
+pub const PROCESSOR_LEVEL_R4000: u16 = 4;
 /// lpMinimumApplicationAddress / lpMaximumApplicationAddress of a CE 6 process.
 pub const MIN_APP_ADDRESS: u32 = 0x1_0000;
 pub const MAX_APP_ADDRESS: u32 = 0x7FFF_FFFF;
@@ -23,14 +30,22 @@ pub const KTRAP_PAGE: u32 = 0xF010_0000;
 pub const THREAD_RETURN: u32 = KTRAP_PAGE;
 /// LR of a call_guest callback.
 pub const CALLBACK_RETURN: u32 = KTRAP_PAGE + 4;
-/// PUserKData page (kfuncs.h: PUserKData = 0xFFFFC800).
-pub const KDATA_PAGE: u32 = 0xFFFF_C000;
+/// x86 only: return address of a guest function `tail_call` entered with its arguments pushed below the API's own
+/// frame; the trap drops them and returns to the API's caller.
+pub const TAILCALL_RETURN: u32 = KTRAP_PAGE + 8;
+/// PUserKData (kfuncs.h): 0xFFFFC800 on ARM, 0x00005800 on every other CPU.
+pub const PUSER_KDATA_ARM: u32 = 0xFFFF_C800;
+pub const PUSER_KDATA_OTHER: u32 = 0x0000_5800;
 /// [PUserKData + 0]: lpvTls of the current thread.
-pub const KDATA_TLS: u32 = 0xFFFF_C800;
+pub const KDATA_TLS_OFS: u32 = 0;
 /// [PUserKData + SYSHANDLE_OFFSET(4) + 4 * SH_CURTHREAD(1)]
-pub const KDATA_TID: u32 = 0xFFFF_C808;
+pub const KDATA_TID_OFS: u32 = 8;
 /// [PUserKData + SYSHANDLE_OFFSET(4) + 4 * SH_CURPROC(2)]
-pub const KDATA_PID: u32 = 0xFFFF_C80C;
+pub const KDATA_PID_OFS: u32 = 0xC;
+/// x86: bytes the kernel reserves below each thread's TLS block for the block FS points at; [FS:0] is the head of
+/// the thread's SEH registration chain (0xFFFFFFFF = end). The emulator's own layout.
+pub const X86_FS_BLOCK: u32 = 16;
+pub const SEH_CHAIN_END: u32 = 0xFFFF_FFFF;
 
 /// kfuncs.h: SYS_HANDLE_BASE 64, SH_CURTHREAD 1, SH_CURPROC 2.
 pub const SYS_HANDLE_BASE: u32 = 64;
@@ -40,18 +55,18 @@ pub const SH_CURPROC: u32 = 2;
 pub const CURRENT_THREAD_HANDLE: u32 = SYS_HANDLE_BASE + SH_CURTHREAD;
 pub const CURRENT_PROCESS_HANDLE: u32 = SYS_HANDLE_BASE + SH_CURPROC;
 
-// ── Implicit kernel calls (psyscall.h, ARM) ──
+// ── Implicit kernel calls (psyscall.h) ──
 /// PRIV_IMPLICIT_CALL(hid, mid) = FIRST_METHOD - ((hid << HANDLE_SHIFT) | mid) * APICALL_SCALE;
-/// METHOD_CALL(mid) = FIRST_METHOD + mid * APICALL_SCALE.
-pub const FIRST_METHOD: u32 = 0xF001_0000;
-pub const APICALL_SCALE: u32 = 4;
+/// METHOD_CALL(mid) = FIRST_METHOD + mid * APICALL_SCALE. FIRST_METHOD and APICALL_SCALE depend on the CPU.
+pub const FIRST_METHOD_ARM: u32 = 0xF001_0000;
+pub const APICALL_SCALE_ARM: u32 = 4;
+pub const FIRST_METHOD_MIPS: u32 = 0xFFFF_FC02;
+pub const APICALL_SCALE_MIPS: u32 = 4;
+pub const FIRST_METHOD_X86: u32 = 0xFFFF_FE00;
+pub const APICALL_SCALE_X86: u32 = 2;
 pub const HANDLE_SHIFT: u32 = 8;
 pub const METHOD_MASK: u32 = 0x00FF;
 pub const HANDLE_MASK: u32 = 0x003F;
-/// First page of the implicit call range (its lowest address is hid HANDLE_MASK, method METHOD_MASK).
-pub const IMPLICIT_CALL_PAGE: u32 = (FIRST_METHOD - (((HANDLE_MASK << HANDLE_SHIFT) | METHOD_MASK) * APICALL_SCALE)) & !0xFFF;
-/// End of the METHOD_CALL range (exclusive): the page that starts at FIRST_METHOD.
-pub const METHOD_CALL_END: u32 = FIRST_METHOD + 0x1000;
 /// kfuncs.h: SH_WIN32, the kernel's Win32 API set.
 pub const SH_WIN32: u32 = 0;
 /// psyscall.h: methods 0 and 1 of every handle API set, then ID_HCALL0 = 2 for the set's own methods.

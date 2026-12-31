@@ -2,7 +2,7 @@
 //! fatal exceptions.
 
 use super::constants::*;
-use super::{ThreadId, cpu, sched};
+use super::{ThreadId, callconv, cpu, sched};
 use crate::api::{ApiCall, ApiDef, ApiResult};
 use crate::emu::Emu;
 use crate::platform::LogLevel;
@@ -17,14 +17,14 @@ fn resolve(emu: &Emu, pc: u32) -> Option<ApiDef> {
 }
 
 pub fn handle_exit(emu: &mut Emu, tid: ThreadId, exit: u32) {
-    let pc = cpu::reg(emu, 15);
+    let pc = emu.core.pc();
     let (a0, a1) = cpu::exit_args(emu);
     match exit {
         EXIT_TRAP => {
             emu.kernel.sched.fault_repeat = 0;
             if pc & !(PAGE - 1) == KTRAP_PAGE {
                 kernel_trap(emu, tid, pc);
-            } else if super::implicit::is_kernel_call(pc) {
+            } else if super::implicit::is_kernel_call(&emu.kernel.layout, pc) {
                 match super::implicit::resolve(emu, pc) {
                     Ok(def) => dispatch_api(emu, tid, def),
                     Err(what) => super::crash(emu, &what),
@@ -38,19 +38,35 @@ pub fn handle_exit(emu: &mut Emu, tid: ThreadId, exit: u32) {
         }
         EXIT_FAULT => fault(emu, a0, a1, pc),
         EXIT_UNDEF => super::crash(emu, &format!("undefined instruction 0x{a1:08x} at 0x{pc:08x}")),
-        EXIT_SWI => super::crash(emu, &format!("unexpected SWI 0x{a1:06x} at 0x{pc:08x}")),
-        EXIT_BKPT => super::crash(emu, &format!("breakpoint instruction at 0x{pc:08x}")),
+        EXIT_SWI => super::crash(emu, &format!("unexpected system call 0x{a1:06x} at 0x{pc:08x}")),
+        EXIT_BKPT => super::crash(emu, &format!("breakpoint instruction (code 0x{a1:x}) at 0x{pc:08x}")),
+        EXIT_ARITH => super::crash(emu, &format!("{} at 0x{pc:08x}", arith_name(a1))),
+        EXIT_ALIGN => {
+            let what = if a1 & FAULT_EXEC != 0 { "executing" } else if a1 & FAULT_WRITE != 0 { "writing" } else { "reading" };
+            super::crash(emu, &format!("datatype misalignment {what} 0x{a0:08x} at pc 0x{pc:08x}"))
+        }
         other => super::crash(emu, &format!("unknown core exit {other} at 0x{pc:08x}")),
+    }
+}
+
+fn arith_name(kind: u32) -> &'static str {
+    match kind {
+        ARITH_DIV_ZERO => "integer divide by zero",
+        ARITH_OVERFLOW => "integer overflow",
+        ARITH_TRAP => "trap instruction",
+        ARITH_FLOAT => "floating-point exception",
+        _ => "arithmetic exception",
     }
 }
 
 fn kernel_trap(emu: &mut Emu, tid: ThreadId, pc: u32) {
     match pc {
         THREAD_RETURN => {
-            let code = cpu::reg(emu, 0);
+            let code = callconv::result(emu);
             super::threads::exit(emu, tid, code);
         }
         CALLBACK_RETURN => sched::callback_return(emu, tid),
+        TAILCALL_RETURN => callconv::tailcall_return(emu),
         _ => super::crash(emu, &format!("jump into the kernel trap page at 0x{pc:08x}")),
     }
 }
@@ -82,13 +98,13 @@ fn fault(emu: &mut Emu, addr: u32, flags: u32, pc: u32) {
 
 fn dispatch_api(emu: &mut Emu, tid: ThreadId, def: ApiDef) {
     let (retry, timed_out) = emu.kernel.threads.map.get(&tid).map_or((0, false), |t| (t.retry, t.timed_out));
-    let regs = [cpu::reg(emu, 0), cpu::reg(emu, 1), cpu::reg(emu, 2), cpu::reg(emu, 3)];
-    let sp = cpu::reg(emu, 13);
+    let (regs, sp) = callconv::call_args(emu);
     let mut call = ApiCall { dll: def.dll, name: def.name, tid, retry, timed_out, sp, regs };
     if emu.cfg.trace_api {
-        let lr = cpu::reg(emu, 14);
+        let lr = callconv::return_address(emu);
+        let sp = callconv::sp(emu);
         let msg = format!(
-            "[{tid:08x}] {}!{}(0x{:x}, 0x{:x}, 0x{:x}, 0x{:x}) sp=0x{sp:08x} lr=0x{lr:08x}{}",
+            "[{tid:08x}] {}!{}(0x{:x}, 0x{:x}, 0x{:x}, 0x{:x}) sp=0x{sp:08x} ret=0x{lr:08x}{}",
             def.dll,
             def.name,
             regs[0],
@@ -135,6 +151,7 @@ fn dispatch_api(emu: &mut Emu, tid: ThreadId, def: ApiDef) {
         let shown = match &res {
             ApiResult::Ret(v) => format!("0x{v:x}"),
             ApiResult::Ret64(lo, hi) => format!("0x{hi:x}{lo:08x}"),
+            ApiResult::RetFloat { v, .. } => format!("{v}"),
             ApiResult::Void => "void".into(),
             ApiResult::Block(_) => "blocks".into(),
             ApiResult::NoReturn => "no return".into(),
@@ -144,6 +161,10 @@ fn dispatch_api(emu: &mut Emu, tid: ThreadId, def: ApiDef) {
     match res {
         ApiResult::Ret(v) => finish(emu, tid, &[v]),
         ApiResult::Ret64(lo, hi) => finish(emu, tid, &[lo, hi]),
+        ApiResult::RetFloat { v, single } => {
+            callconv::finish_call_float(emu, v, single);
+            clear_retry(emu, tid);
+        }
         ApiResult::Void => finish(emu, tid, &[0]),
         ApiResult::Block(spec) => sched::block(emu, tid, call.retry, spec),
         ApiResult::NoReturn => clear_retry(emu, tid),
@@ -159,12 +180,8 @@ fn clear_retry(emu: &mut Emu, tid: ThreadId) {
     }
 }
 
-/// Sets the result registers and returns to LR (interworking on bit 0).
+/// Sets the result registers and returns to the caller.
 fn finish(emu: &mut Emu, tid: ThreadId, vals: &[u32]) {
-    for (i, v) in vals.iter().enumerate() {
-        cpu::set_reg(emu, i, *v);
-    }
-    let lr = cpu::reg(emu, 14);
-    cpu::set_pc_interwork(emu, lr);
+    callconv::finish_call(emu, vals);
     clear_retry(emu, tid);
 }

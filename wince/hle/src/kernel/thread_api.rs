@@ -164,10 +164,11 @@ fn tls_set_value(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {
 /// __GetUserKData(SYSHANDLE_OFFSET + SH_CURTHREAD * 4)).
 fn get_user_kdata(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {
     let ofs = c.arg(emu, 0);
-    if ofs > KDATA_PAGE + PAGE - KDATA_TLS - 4 {
+    let l = super::arch::layout(emu);
+    if ofs > l.kdata_page() + PAGE - l.kdata_tls() - 4 {
         return ApiResult::Ret(0);
     }
-    ApiResult::Ret(mem::r32(emu, KDATA_TLS + ofs))
+    ApiResult::Ret(mem::r32(emu, l.kdata_tls() + ofs))
 }
 
 fn get_last_error(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {

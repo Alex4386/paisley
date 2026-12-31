@@ -189,8 +189,10 @@ fn d2(a: f64, b: f64) -> ApiCall {
 
 fn r(res: ApiResult) -> (u32, u32) {
     match res {
-        ApiResult::Ret(v) => (v, 0),
-        ApiResult::Ret64(a, b) => (a, b),
+        ApiResult::Ret(_) | ApiResult::Ret64(..) | ApiResult::RetFloat { .. } => {
+            let (lo, hi) = res.words();
+            (lo, hi.unwrap_or(0))
+        }
         ApiResult::Void => (0, 0),
         _ => panic!("unexpected result"),
     }

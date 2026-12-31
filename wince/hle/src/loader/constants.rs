@@ -12,6 +12,14 @@ pub const IMAGE_NT_OPTIONAL_HDR32_MAGIC: u16 = 0x10B;
 pub const IMAGE_FILE_MACHINE_ARM: u16 = 0x01C0;
 pub const IMAGE_FILE_MACHINE_THUMB: u16 = 0x01C2;
 pub const IMAGE_FILE_MACHINE_ARMNT: u16 = 0x01C4;
+pub const IMAGE_FILE_MACHINE_I386: u16 = 0x014C;
+pub const IMAGE_FILE_MACHINE_R3000: u16 = 0x0162;
+pub const IMAGE_FILE_MACHINE_R4000: u16 = 0x0166;
+pub const IMAGE_FILE_MACHINE_R10000: u16 = 0x0168;
+pub const IMAGE_FILE_MACHINE_WCEMIPSV2: u16 = 0x0169;
+pub const IMAGE_FILE_MACHINE_MIPS16: u16 = 0x0266;
+pub const IMAGE_FILE_MACHINE_MIPSFPU: u16 = 0x0366;
+pub const IMAGE_FILE_MACHINE_MIPSFPU16: u16 = 0x0466;
 pub const IMAGE_FILE_RELOCS_STRIPPED: u16 = 0x0001;
 pub const IMAGE_FILE_DLL: u16 = 0x2000;
 pub const IMAGE_SIZEOF_FILE_HEADER: usize = 20;
@@ -36,6 +44,10 @@ pub const IMAGE_REL_BASED_HIGH: u16 = 1;
 pub const IMAGE_REL_BASED_LOW: u16 = 2;
 pub const IMAGE_REL_BASED_HIGHLOW: u16 = 3;
 pub const IMAGE_REL_BASED_HIGHADJ: u16 = 4;
+/// A MIPS J/JAL: the low 26 bits hold the word address of the target.
+pub const IMAGE_REL_BASED_MIPS_JMPADDR: u16 = 5;
+/// A MIPS16 JAL/JALX: the 26-bit word address is split over the two halfwords (EXTEND-like layout).
+pub const IMAGE_REL_BASED_MIPS_JMPADDR16: u16 = 9;
 pub const IMAGE_SIZEOF_BASE_RELOCATION: u32 = 8;
 
 pub const IMAGE_ORDINAL_FLAG32: u32 = 0x8000_0000;

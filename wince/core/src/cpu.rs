@@ -10,8 +10,14 @@ pub type Res = Result<(), Stop>;
 
 const CPSR_FLAGS: u32 = CPSR_N | CPSR_Z | CPSR_C | CPSR_V;
 
-/// One ARMv4T user-mode CPU with its own page table and frame arena. Instances are independent.
+/// One user-mode CPU (ARMv4T, MIPS or x86, see ARCH_*) with its own page table and frame arena. Instances are
+/// independent.
 pub struct Core {
+    /// ARCH_* of this core; fixed at creation.
+    arch: u32,
+    /// State of the MIPS and x86 interpreters (unused by the other architectures).
+    pub(crate) mips: crate::mips::MipsState,
+    pub(crate) x86: crate::x86::X86State,
     /// r15 holds the address of the next instruction between instructions; while an instruction executes it holds
     /// the instruction address + 4 (ARM) or + 2 (Thumb).
     pub(crate) r: [u32; 16],
@@ -27,15 +33,26 @@ pub struct Core {
     exit_arg0: u32,
     exit_arg1: u32,
     insns: u64,
-    breakpoint: u32,
+    pub(crate) breakpoint: u32,
 }
 
 // SAFETY: Core exclusively owns the memory behind its raw pointers (arena chunks and TLB entries into them).
 unsafe impl Send for Core {}
 
 impl Core {
+    /// An ARM core.
     pub fn new() -> Core {
+        Core::with_arch(ARCH_ARM)
+    }
+
+    /// A core of the given architecture (ARCH_*; unknown values give ARM). Registers are 0, ARM starts in ARM state
+    /// in user mode, MIPS in 32-bit ISA mode, x86 with EFLAGS = 0x202 and the x87 FPU initialised (FNINIT).
+    pub fn with_arch(arch: u32) -> Core {
+        let arch = if matches!(arch, ARCH_MIPS | ARCH_X86) { arch } else { ARCH_ARM };
         Core {
+            arch,
+            mips: crate::mips::MipsState::new(),
+            x86: crate::x86::X86State::new(),
             r: [0; 16],
             n: false,
             z: false,
@@ -54,16 +71,113 @@ impl Core {
 
     // ───────────── public API ─────────────
 
-    /// Register r0..r15. r15 is the address of the next instruction. Panics if i > 15.
-    #[inline]
-    pub fn reg(&self, i: usize) -> u32 {
-        self.r[i]
+    /// ARCH_* of this core.
+    pub fn arch(&self) -> u32 {
+        self.arch
     }
 
-    /// Sets r0..r15. Setting r15 does not change the instruction set state (see set_cpsr / branch_to).
+    /// Switches the architecture (ARCH_*; unknown values give ARM) and resets the registers as reset_registers does.
+    /// Memory, frames and the instruction counter are kept. Meant for a host that learns the architecture after it
+    /// built the address space (from the executable it loads), before any guest code ran.
+    pub fn set_arch(&mut self, arch: u32) {
+        self.arch = if matches!(arch, ARCH_MIPS | ARCH_X86) { arch } else { ARCH_ARM };
+        self.reset_registers();
+    }
+
+    /// Puts every register of the current architecture (FPU included) into its power-on state, as with_arch does.
+    pub fn reset_registers(&mut self) {
+        self.r = [0; 16];
+        self.n = false;
+        self.z = false;
+        self.c = false;
+        self.v = false;
+        self.t = false;
+        self.cpsr_rest = CPSR_MODE_USER;
+        self.mips = crate::mips::MipsState::new();
+        self.x86 = crate::x86::X86State::new();
+    }
+
+    /// A register by the architecture's index: ARM r0..r15 (r15 = address of the next instruction), MIPS GPRs
+    /// 0..31 and MIPS_PC / MIPS_HI / MIPS_LO, x86 X86_EAX..X86_GS_BASE. Other indices read 0 (ARM panics past 15).
+    #[inline]
+    pub fn reg(&self, i: usize) -> u32 {
+        match self.arch {
+            ARCH_MIPS => self.mips_reg(i),
+            ARCH_X86 => self.x86_reg(i),
+            _ => self.r[i],
+        }
+    }
+
+    /// Sets a register by the architecture's index (see reg). Setting the PC does not change the instruction set
+    /// state (see branch_to); a MIPS GPR is sign-extended to 64 bits. Other indices are ignored.
     #[inline]
     pub fn set_reg(&mut self, i: usize, v: u32) {
-        self.r[i] = v;
+        match self.arch {
+            ARCH_MIPS => self.mips_set_reg(i, v),
+            ARCH_X86 => self.x86_set_reg(i, v),
+            _ => self.r[i] = v,
+        }
+    }
+
+    /// Address of the next instruction.
+    pub fn pc(&self) -> u32 {
+        match self.arch {
+            ARCH_MIPS => self.mips_reg(MIPS_PC),
+            ARCH_X86 => self.x86_reg(X86_EIP),
+            _ => self.r[15],
+        }
+    }
+
+    /// The whole CPU state (registers, flags, ISA mode, FPU) as CONTEXT_WORDS words, for thread switches. ARM:
+    /// r0..r15 in words 0..15, CPSR in word 16. MIPS and x86 keep their own layout.
+    pub fn save_context(&self) -> [u32; CONTEXT_WORDS] {
+        let mut w = [0u32; CONTEXT_WORDS];
+        match self.arch {
+            ARCH_MIPS => self.mips_save(&mut w),
+            ARCH_X86 => self.x86_save(&mut w),
+            _ => {
+                w[..16].copy_from_slice(&self.r);
+                w[16] = self.cpsr();
+            }
+        }
+        w
+    }
+
+    /// Restores a state from save_context.
+    pub fn restore_context(&mut self, w: &[u32; CONTEXT_WORDS]) {
+        match self.arch {
+            ARCH_MIPS => self.mips_restore(w),
+            ARCH_X86 => self.x86_restore(w),
+            _ => {
+                self.set_cpsr(w[16]);
+                self.r.copy_from_slice(&w[..16]);
+            }
+        }
+    }
+
+    /// MIPS CP1 register i (0..31) as raw bits; 0 elsewhere. With FR = 0 a double occupies the even/odd pair and
+    /// fpr(2n) holds its low word in the low 32 bits.
+    pub fn fpr(&self, i: usize) -> u64 {
+        if self.arch == ARCH_MIPS { self.mips_fpr(i) } else { 0 }
+    }
+
+    /// Sets MIPS CP1 register i (0..31) from raw bits; ignored elsewhere.
+    pub fn set_fpr(&mut self, i: usize, v: u64) {
+        if self.arch == ARCH_MIPS {
+            self.mips_set_fpr(i, v);
+        }
+    }
+
+    /// Pushes a value on the x87 register stack (as FLD does, ST(0) = v); ignored elsewhere.
+    pub fn fpu_push(&mut self, v: f64) {
+        if self.arch == ARCH_X86 {
+            self.x87_push(v);
+        }
+    }
+
+    /// Pops ST(0) off the x87 register stack (as FSTP does); 0.0 elsewhere.
+    pub fn fpu_pop(&mut self) -> f64 {
+        if self.arch == ARCH_X86 { self.x87_pop() } else { 0.0 }
     }
 
     pub fn cpsr(&self) -> u32 {
@@ -84,9 +198,13 @@ impl Core {
         self.cpsr_rest = v & !(CPSR_FLAGS | CPSR_T);
     }
 
-    /// Sets PC and the T bit from an interworking address (bit 0 set = Thumb), like BX.
+    /// Jumps like an indirect branch: ARM BX (bit 0 set = Thumb), MIPS JR (bit 0 set = MIPS16e), x86 JMP.
     pub fn branch_to(&mut self, addr: u32) {
-        self.bx(addr);
+        match self.arch {
+            ARCH_MIPS => self.mips_branch_to(addr),
+            ARCH_X86 => self.x86_set_reg(X86_EIP, addr),
+            _ => self.bx(addr),
+        }
     }
 
     /// (arg0, arg1) of the last exit; see the EXIT_* constants.
@@ -179,6 +297,17 @@ impl Core {
         if max == 0 {
             return EXIT_BUDGET;
         }
+        let done = match self.arch {
+            ARCH_MIPS => self.run_mips(max),
+            ARCH_X86 => self.run_x86(max),
+            _ => self.run_arm(max),
+        };
+        self.insns += done as u64;
+        self.exit_reason
+    }
+
+    /// The ARM run loop; returns the instructions completed.
+    fn run_arm(&mut self, max: u32) -> u32 {
         let bp = self.breakpoint;
         let mut done: u32 = 0;
         while done < max {
@@ -194,8 +323,7 @@ impl Core {
             }
             done += 1;
         }
-        self.insns += done as u64;
-        self.exit_reason
+        done
     }
 
     #[inline(always)]

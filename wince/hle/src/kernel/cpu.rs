@@ -20,25 +20,7 @@ pub fn set_cpsr(emu: &mut Emu, v: u32) {
     emu.core.set_cpsr(v);
 }
 
-/// All 16 registers plus CPSR.
-pub fn regs17(emu: &Emu) -> [u32; 17] {
-    let mut r = [0u32; 17];
-    for (i, v) in r.iter_mut().enumerate().take(16) {
-        *v = reg(emu, i);
-    }
-    r[16] = cpsr(emu);
-    r
-}
-
-pub fn set_regs17(emu: &mut Emu, r: &[u32; 17]) {
-    // CPSR first so the T bit is in place before PC is written.
-    set_cpsr(emu, r[16]);
-    for (i, v) in r.iter().enumerate().take(16) {
-        set_reg(emu, i, *v);
-    }
-}
-
-/// Sets PC with interworking (bit 0 = Thumb).
+/// ARM: sets PC with interworking (bit 0 = Thumb).
 pub fn set_pc_interwork(emu: &mut Emu, addr: u32) {
     let c = cpsr(emu);
     if addr & 1 != 0 {
@@ -60,7 +42,7 @@ pub fn run(emu: &mut Emu, n: u32) -> u32 {
         if exit != EXIT_BUDGET {
             return exit;
         }
-        let pc = emu.core.reg(15);
+        let pc = emu.core.pc();
         if let Some(p) = emu.kernel.profile.as_mut() {
             p.hit(pc);
         }

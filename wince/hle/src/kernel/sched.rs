@@ -312,25 +312,17 @@ fn call_guest_with(emu: &mut Emu, tid: Option<ThreadId>, addr: u32, args: &[u32]
     }
     emu.kernel.trap_call = None;
     threads::switch_to(emu, tid);
-    let saved = cpu::regs17(emu);
+    let saved = emu.core.save_context();
     // A fault the calling HLE code already caused must survive the nested API calls (each of which resets
     // pending_fault), so the trap handler still reports it when the outer API returns.
     let outer_fault = emu.kernel.pending_fault.take();
-    let extra = args.len().saturating_sub(4) as u32;
-    let sp = (saved[13].wrapping_sub(4 * extra)) & !7;
-    for (i, a) in args.iter().skip(4).enumerate() {
-        crate::mem::w32(emu, sp + 4 * i as u32, *a);
-    }
+    let sp = super::callconv::sp(emu);
+    super::callconv::enter(emu, addr, args, CALLBACK_RETURN, sp);
     if let Some(a) = emu.kernel.pending_fault.take() {
+        emu.core.restore_context(&saved);
         super::crash(emu, &format!("stack overflow passing arguments to guest callback 0x{addr:08x} (at 0x{a:08x})"));
         return 0;
     }
-    for i in 0..4 {
-        cpu::set_reg(emu, i, args.get(i).copied().unwrap_or(0));
-    }
-    cpu::set_reg(emu, 13, sp);
-    cpu::set_reg(emu, 14, CALLBACK_RETURN);
-    cpu::set_pc_interwork(emu, addr);
     let prev_result = emu.kernel.sched.cg_result.take();
     emu.kernel.sched.cg_depth += 1;
     let level = emu.kernel.sched.cg_depth;
@@ -362,7 +354,7 @@ fn call_guest_with(emu: &mut Emu, tid: Option<ThreadId>, addr: u32, args: &[u32]
         // Restore every register, R0 included: the thread may be a never-run thread whose R0 is its start argument
         // (DllMain run by the loader before the main thread starts), or a thread parked on an API thunk whose R0 is
         // an argument the API reads again on retry. Inside an API, the API's own result replaces R0 anyway.
-        cpu::set_regs17(emu, &saved);
+        emu.core.restore_context(&saved);
         return r0;
     }
     0
@@ -371,7 +363,7 @@ fn call_guest_with(emu: &mut Emu, tid: Option<ThreadId>, addr: u32, args: &[u32]
 /// Handles a trap at CALLBACK_RETURN on `tid`.
 pub fn callback_return(emu: &mut Emu, tid: ThreadId) {
     let depth = emu.kernel.sched.cg_depth;
-    let r0 = cpu::reg(emu, 0);
+    let r0 = super::callconv::result(emu);
     let Some(t) = emu.kernel.threads.map.get_mut(&tid) else { return };
     match t.cg_frames.last() {
         Some(&l) if l == depth => {

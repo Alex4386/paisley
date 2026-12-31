@@ -2,7 +2,7 @@
 //! Everything here is pure: it works on byte slices and never touches the emulator.
 
 use super::constants::*;
-use wince_core::abi::{PAGE_SIZE, PTE_EXEC, PTE_PRESENT, PTE_WRITE};
+use wince_core::abi::{ARCH_ARM, ARCH_MIPS, ARCH_X86, PAGE_SIZE, PTE_EXEC, PTE_PRESENT, PTE_WRITE};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DataDir {
@@ -91,7 +91,38 @@ pub fn cstr(b: &[u8], off: usize) -> Option<String> {
     Some(rest[..end].iter().map(|&c| c as char).collect())
 }
 
-/// Parses the DOS, NT, optional and section headers of a PE32 image for an ARM CE machine.
+/// The core architecture (wince_core ARCH_*) that runs code of a PE machine type; None if no core can.
+pub fn arch_of(machine: u16) -> Option<u32> {
+    match machine {
+        IMAGE_FILE_MACHINE_ARM | IMAGE_FILE_MACHINE_THUMB | IMAGE_FILE_MACHINE_ARMNT => Some(ARCH_ARM),
+        IMAGE_FILE_MACHINE_R3000
+        | IMAGE_FILE_MACHINE_R4000
+        | IMAGE_FILE_MACHINE_R10000
+        | IMAGE_FILE_MACHINE_WCEMIPSV2
+        | IMAGE_FILE_MACHINE_MIPS16
+        | IMAGE_FILE_MACHINE_MIPSFPU
+        | IMAGE_FILE_MACHINE_MIPSFPU16 => Some(ARCH_MIPS),
+        IMAGE_FILE_MACHINE_I386 => Some(ARCH_X86),
+        _ => None,
+    }
+}
+
+/// True for MIPS machine types built for a hardware FPU: their calling convention passes and returns floating-point
+/// values in CP1 registers ($f12/$f14, $f0) instead of integer registers.
+pub fn mips_fp_hard(machine: u16) -> bool {
+    matches!(machine, IMAGE_FILE_MACHINE_MIPSFPU | IMAGE_FILE_MACHINE_MIPSFPU16)
+}
+
+/// Name of an architecture for messages.
+pub fn arch_name(arch: u32) -> &'static str {
+    match arch {
+        ARCH_MIPS => "MIPS",
+        ARCH_X86 => "x86",
+        _ => "ARM",
+    }
+}
+
+/// Parses the DOS, NT, optional and section headers of a PE32 image for an ARM, MIPS or x86 CE machine.
 pub fn parse(b: &[u8]) -> Result<PeFile, String> {
     if rd16(b, 0) != Some(IMAGE_DOS_SIGNATURE) {
         return Err("not an MZ executable".into());
@@ -102,8 +133,8 @@ pub fn parse(b: &[u8]) -> Result<PeFile, String> {
     }
     let fh = pe + 4;
     let machine = rd16(b, fh).ok_or("truncated file header")?;
-    if !matches!(machine, IMAGE_FILE_MACHINE_ARM | IMAGE_FILE_MACHINE_THUMB | IMAGE_FILE_MACHINE_ARMNT) {
-        return Err(format!("unsupported machine type 0x{machine:04X} (need ARM/Thumb)"));
+    if arch_of(machine).is_none() {
+        return Err(format!("unsupported machine type 0x{machine:04X} (need ARM, MIPS or x86)"));
     }
     let nsec = rd16(b, fh + 2).ok_or("truncated file header")? as usize;
     let opt_size = rd16(b, fh + 16).ok_or("truncated file header")? as usize;
@@ -187,6 +218,22 @@ pub struct RelocStats {
     pub unsupported: Vec<(u16, u32)>,
 }
 
+/// The 26-bit word-address field of a MIPS J/JAL instruction.
+const JMP_FIELD: u32 = 0x03FF_FFFF;
+
+/// The 26-bit word address of a MIPS16 JAL/JALX (first halfword: op, x, target[20:16], target[25:21]; second
+/// halfword: target[15:0]).
+fn mips16_jal_field(h0: u16, h1: u16) -> u32 {
+    let h0 = h0 as u32;
+    ((h0 & 0x1F) << 21) | (((h0 >> 5) & 0x1F) << 16) | h1 as u32
+}
+
+/// The halfwords of a MIPS16 JAL/JALX `h0` with its target field replaced.
+fn mips16_jal_with(h0: u16, field: u32) -> (u16, u16) {
+    let hi = (h0 as u32 & !0x3FF) | (((field >> 16) & 0x1F) << 5) | ((field >> 21) & 0x1F);
+    (hi as u16, field as u16)
+}
+
 /// Applies the base relocation table for a move from the preferred base to `new_base`.
 pub fn apply_relocations(img: &mut [u8], pe: &PeFile, new_base: u32) -> Result<RelocStats, String> {
     let delta = new_base.wrapping_sub(pe.image_base);
@@ -223,6 +270,18 @@ pub fn apply_relocations(img: &mut [u8], pe: &PeFile, new_base: u32) -> Result<R
                     wr16(img, at, (v >> 16) as u16)
                 }),
                 IMAGE_REL_BASED_LOW => rd16(img, at).is_some_and(|l| wr16(img, at, (l as u32).wrapping_add(delta) as u16)),
+                IMAGE_REL_BASED_MIPS_JMPADDR => rd32(img, at).is_some_and(|w| {
+                    let target = ((w & JMP_FIELD) << 2).wrapping_add(delta) >> 2;
+                    wr32(img, at, (w & !JMP_FIELD) | (target & JMP_FIELD))
+                }),
+                IMAGE_REL_BASED_MIPS_JMPADDR16 => match (rd16(img, at), rd16(img, at + 2)) {
+                    (Some(h0), Some(h1)) => {
+                        let target = (mips16_jal_field(h0, h1) << 2).wrapping_add(delta) >> 2;
+                        let (n0, n1) = mips16_jal_with(h0, target);
+                        wr16(img, at, n0) && wr16(img, at + 2, n1)
+                    }
+                    _ => false,
+                },
                 IMAGE_REL_BASED_HIGHADJ => {
                     // Occupies two slots: the next one holds the signed low half of the 32-bit value. The high
                     // half is rounded (+0x8000) so that high:low still adds up after the move (PE/COFF spec).
@@ -244,7 +303,15 @@ pub fn apply_relocations(img: &mut [u8], pe: &PeFile, new_base: u32) -> Result<R
             if !ok {
                 return Err(format!("relocation at rva 0x{rva:X} lies outside the image"));
             }
-            if matches!(ty, IMAGE_REL_BASED_HIGH | IMAGE_REL_BASED_LOW | IMAGE_REL_BASED_HIGHLOW | IMAGE_REL_BASED_HIGHADJ) {
+            if matches!(
+                ty,
+                IMAGE_REL_BASED_HIGH
+                    | IMAGE_REL_BASED_LOW
+                    | IMAGE_REL_BASED_HIGHLOW
+                    | IMAGE_REL_BASED_HIGHADJ
+                    | IMAGE_REL_BASED_MIPS_JMPADDR
+                    | IMAGE_REL_BASED_MIPS_JMPADDR16
+            ) {
                 st.applied += 1;
             }
             e += 2;

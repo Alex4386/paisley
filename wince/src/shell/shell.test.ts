@@ -31,6 +31,8 @@ describe('screen geometry', () => {
     expect(regs[13]).toBe('sp   = 0x0000000d');
     expect(regs[15]).toBe('pc   = 0x0000000f');
     expect(regs[16]).toBe('cpsr = 0x00000010');
+    const x86 = formatRegisters([1, 0x80], ['eax', 'eflags']);
+    expect(x86).toEqual(['eax    = 0x00000001', 'eflags = 0x00000080']);
   });
 });
 

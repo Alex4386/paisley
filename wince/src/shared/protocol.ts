@@ -223,4 +223,4 @@ export type FromWorker =
   | { type: 'busy'; progress: BusyProgress | null }
   /** About once a second while running: mips and apiCalls as reported by the emulator, frames = presents in the last second. */
   | { type: 'stats'; mips: number; frames: number; apiCalls: number }
-  | { type: 'crash'; reason: string; pc: number; regs: number[]; backtrace: string[] };
+  | { type: 'crash'; reason: string; pc: number; regs: number[]; regNames?: string[]; backtrace: string[] };

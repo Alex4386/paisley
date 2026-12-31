@@ -18,7 +18,7 @@ export const GLYPH_HEADER_SIZE = 20;
 /** Return value of needed-length calls when the object does not exist, and of fs_open on failure. */
 export const RESULT_MISSING = -1;
 
-/** host_call: argument words (R0..R3, then stack words), and its results besides RESULT_MISSING (not implemented). */
+/** host_call: the first argument words (whatever the CPU's calling convention), and its results besides RESULT_MISSING (not implemented). */
 export const HOST_CALL_ARGS = 8;
 export const HOST_CALL_OK = 0;
 /** The out record's second word is the thread's new last error. */

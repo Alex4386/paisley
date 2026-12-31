@@ -1,8 +1,8 @@
-//! Heap (malloc/new), the C++ array constructor/destructor iterators, _purecall, setjmp/longjmp, rand/srand and the sscanf entry point.
+//! Heap (malloc/new), the C++ array constructor/destructor iterators, _purecall, rand/srand and the sscanf entry point.
 
 use super::constants::*;
 use super::scanf::{scan, ScanArgs, ScanVal};
-use super::util::{astr_bytes, branch_exchange, def, reg, set_reg, write_units};
+use super::util::{astr_bytes, def, write_units};
 use crate::api::{ApiCall, ApiResult, ApiTable};
 use crate::emu::Emu;
 use crate::{kernel, mem};
@@ -47,42 +47,6 @@ fn h_msize(e: &mut Emu, c: &mut ApiCall) -> ApiResult {
 
 fn purecall(e: &mut Emu, _: &mut ApiCall) -> ApiResult {
     kernel::crash(e, "_purecall: pure virtual function call");
-    ApiResult::NoReturn
-}
-
-// ── setjmp / longjmp ──
-// jmp_buf layout (11 words, setjmp.h _JBLEN for ARM): r4..r11 at words 0..7, sp at word 8, lr at word 9.
-// setjmp is reached by a BL to its thunk, so r4-r11, SP and LR at the trap are exactly the caller's state.
-
-fn sj_setjmp(e: &mut Emu, c: &mut ApiCall) -> ApiResult {
-    let buf = c.regs[0];
-    for i in 0..8u32 {
-        let v = reg(e, 4 + i as usize);
-        mem::w32(e, buf + 4 * (JB_R4 + i), v);
-    }
-    let lr = reg(e, 14);
-    mem::w32(e, buf + 4 * JB_SP, c.sp);
-    mem::w32(e, buf + 4 * JB_LR, lr);
-    ApiResult::Ret(0)
-}
-
-/// longjmp(buf, val): restores the setjmp state and returns `val` (1 if 0) from setjmp.
-fn sj_longjmp(e: &mut Emu, c: &mut ApiCall) -> ApiResult {
-    let (buf, val) = (c.regs[0], c.regs[1]);
-    let mut words = [0u32; 10];
-    for (i, w) in words.iter_mut().enumerate() {
-        *w = mem::r32(e, buf + 4 * i as u32);
-    }
-    if e.kernel.pending_fault.is_some() {
-        return ApiResult::Void;
-    }
-    for i in 0..8 {
-        set_reg(e, 4 + i, words[JB_R4 as usize + i]);
-    }
-    set_reg(e, 13, words[JB_SP as usize]);
-    set_reg(e, 14, words[JB_LR as usize]);
-    set_reg(e, 0, if val == 0 { 1 } else { val });
-    branch_exchange(e, words[JB_LR as usize]);
     ApiResult::NoReturn
 }
 
@@ -176,8 +140,8 @@ pub fn register(t: &mut ApiTable) {
     def(t, "??_L@YAXPAXIHP6AX0@Z1@Z", eh_vector_ctor);
     def(t, "??_M@YAXPAXIHP6AX0@Z@Z", eh_vector_dtor);
     def(t, "_purecall", purecall);
-    def(t, "setjmp", sj_setjmp);
-    def(t, "longjmp", sj_longjmp);
+    def(t, "setjmp", super::setjmp::setjmp);
+    def(t, "longjmp", super::setjmp::longjmp);
     def(t, "srand", r_srand);
     def(t, "rand", r_rand);
     def(t, "sscanf", s_sscanf);

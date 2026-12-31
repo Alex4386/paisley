@@ -150,9 +150,16 @@ fn events() {
     let st = HostEvent::State { state: ProcessState::Crashed, detail: "x".into() };
     let j: serde_json::Value = serde_json::from_str(&event_json(&st)).unwrap();
     assert_eq!(j, serde_json::json!({"type":"state","state":"crashed","detail":"x"}));
-    let cr = HostEvent::Crash { reason: "AV".into(), pc: 0x10000, regs: [7; 17], backtrace: vec!["a".into()] };
+    let cr = HostEvent::Crash {
+        reason: "AV".into(),
+        pc: 0x10000,
+        regs: vec![7, 8],
+        reg_names: vec!["eax", "ecx"],
+        backtrace: vec!["a".into()],
+    };
     let j: serde_json::Value = serde_json::from_str(&event_json(&cr)).unwrap();
-    assert_eq!(j["regs"].as_array().unwrap().len(), 17);
+    assert_eq!(j["regs"], serde_json::json!([7, 8]));
+    assert_eq!(j["regNames"], serde_json::json!(["eax", "ecx"]));
     assert_eq!(j["pc"], 0x10000);
     let s = HostEvent::Stats { mips: f64::NAN, frames: 3, api_calls: 9 };
     let j: serde_json::Value = serde_json::from_str(&event_json(&s)).unwrap();

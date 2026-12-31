@@ -28,7 +28,7 @@ pub struct Thread {
     pub id: ThreadId,
     pub handle: u32,
     /// r0..r15, cpsr while the thread is not live.
-    pub ctx: [u32; 17],
+    pub ctx: [u32; CONTEXT_WORDS],
     pub stack_region: u32,
     pub tls: u32,
     pub suspend: u32,
@@ -97,14 +97,15 @@ pub fn create(emu: &mut Emu, entry: u32, args: &[u32], stack_size: u32, suspende
     let handle = emu.kernel.handles.alloc(Box::new(ThreadObj { tid, exited: false, exit_code: STILL_ACTIVE }));
     // The thread itself holds a reference until it exits.
     emu.kernel.handles.add_ref(handle);
-    let mut ctx = [0u32; 17];
-    for (i, a) in args.iter().take(4).enumerate() {
-        ctx[i] = *a;
-    }
-    ctx[13] = tls & !7;
-    ctx[14] = THREAD_RETURN;
-    ctx[15] = if entry & 1 != 0 { entry & !1 } else { entry & !3 };
-    ctx[16] = CPSR_MODE_USER | if entry & 1 != 0 { CPSR_T } else { 0 };
+    // x86: FS points at a small block below the TLS slots whose first word heads the SEH chain.
+    let fs = tls - X86_FS_BLOCK;
+    let sp = if emu.core.arch() == ARCH_X86 {
+        crate::mem::w32(emu, fs, SEH_CHAIN_END);
+        fs
+    } else {
+        tls & !7
+    };
+    let ctx = super::callconv::thread_context(emu, entry, args, sp, fs);
     let th = Thread {
         id: tid,
         handle,
@@ -130,7 +131,7 @@ pub fn create(emu: &mut Emu, entry: u32, args: &[u32], stack_size: u32, suspende
     }
     if emu.kernel.threads.cur.is_none_or(|c| !emu.kernel.threads.map.contains_key(&c)) {
         emu.kernel.threads.cur = Some(tid);
-        cpu::set_regs17(emu, &ctx);
+        emu.core.restore_context(&ctx);
         update_kdata(emu);
     }
     tid
@@ -141,14 +142,14 @@ pub fn switch_to(emu: &mut Emu, tid: ThreadId) {
     if emu.kernel.threads.cur == Some(tid) {
         return;
     }
-    let live = cpu::regs17(emu);
+    let live = emu.core.save_context();
     if let Some(c) = emu.kernel.threads.cur
         && let Some(t) = emu.kernel.threads.map.get_mut(&c)
     {
         t.ctx = live;
     }
     let Some(ctx) = emu.kernel.threads.map.get(&tid).map(|t| t.ctx) else { return };
-    cpu::set_regs17(emu, &ctx);
+    emu.core.restore_context(&ctx);
     emu.kernel.threads.cur = Some(tid);
     update_kdata(emu);
 }
@@ -163,14 +164,20 @@ pub fn update_kdata(emu: &mut Emu) {
         Some(t) => (t.tls, t.id),
         None => (0, 0),
     };
+    let l = emu.kernel.layout;
     let page = cpu::host_bytes(emu, f, PAGE as usize);
     let mut put = |addr: u32, v: u32| {
-        let o = (addr - KDATA_PAGE) as usize;
+        let o = (addr - l.kdata_page()) as usize;
         page[o..o + 4].copy_from_slice(&v.to_le_bytes());
     };
-    put(KDATA_TLS, tls);
-    put(KDATA_TID, tid);
-    put(KDATA_PID, PROCESS_ID);
+    put(l.kdata_tls(), tls);
+    put(l.kdata_tid(), tid);
+    put(l.kdata_pid(), PROCESS_ID);
+}
+
+/// True once any thread was created (even if it has ended since: its registers may have been used).
+pub fn any(emu: &Emu) -> bool {
+    emu.kernel.threads.main.is_some()
 }
 
 pub fn is_alive(emu: &Emu, tid: ThreadId) -> bool {

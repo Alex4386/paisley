@@ -141,7 +141,7 @@ fn service(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {
                 emu.kernel.trap_call = None;
                 let (ret, hi) = match f(emu, &mut oc) {
                     ApiResult::Ret(v) => (v, None),
-                    ApiResult::Ret64(lo, hi) => (lo, Some(hi)),
+                    r @ (ApiResult::Ret64(..) | ApiResult::RetFloat { .. }) => r.words(),
                     ApiResult::Void => (0, None),
                     ApiResult::Block(w) => {
                         if let Some(p) = top_mut(emu, c.tid) {

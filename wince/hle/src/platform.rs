@@ -83,7 +83,9 @@ pub enum HostEvent {
     /// The process started, exited or crashed. `detail` is human-readable.
     State { state: ProcessState, detail: String },
     /// A crash report.
-    Crash { reason: String, pc: u32, regs: [u32; 17], backtrace: Vec<String> },
+    /// `regs` are the CPU's registers named by `reg_names` (ARM r0..pc + cpsr, MIPS zero..ra + pc/hi/lo, x86
+    /// eax..edi + eip/eflags/fs).
+    Crash { reason: String, pc: u32, regs: Vec<u32>, reg_names: Vec<&'static str>, backtrace: Vec<String> },
     /// Periodic statistics.
     Stats { mips: f64, frames: u32, api_calls: u32 },
 }

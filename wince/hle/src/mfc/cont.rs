@@ -153,7 +153,7 @@ pub fn hcall(emu: &mut Emu, dll: &str, name: &str, args: &[u32]) -> u32 {
     let tid = kernel::current_thread(emu);
     let mut c = ApiCall { dll: def.dll, name: def.name, tid, retry: 0, timed_out: false, sp, regs };
     let r = match (def.func)(emu, &mut c) {
-        ApiResult::Ret(v) | ApiResult::Ret64(v, _) => v,
+        r @ (ApiResult::Ret(_) | ApiResult::Ret64(..) | ApiResult::RetFloat { .. }) => r.words().0,
         ApiResult::Void => 0,
         ApiResult::Block(_) | ApiResult::NoReturn => {
             emu.log(LogLevel::Error, "mfc", &format!("{dll}!{name} cannot block when called from built-in MFC"));

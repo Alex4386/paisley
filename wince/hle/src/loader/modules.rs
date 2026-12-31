@@ -8,6 +8,7 @@ pub use super::names::*;
 use crate::emu::Emu;
 use crate::platform::LogLevel;
 use crate::{fs, kernel};
+use wince_core::abi::ARCH_ARM;
 
 pub struct Module {
     pub info: ModuleInfo,
@@ -181,6 +182,14 @@ pub fn load_image(emu: &mut Emu, bytes: &[u8], path: &str, is_exe: bool, ctx: &m
     if is_exe && pe.is_dll() {
         return Err(bad("is a DLL, not an executable".into()));
     }
+    // The executable picks the CPU; every DLL must be built for the same one.
+    let arch = pe::arch_of(pe.machine).unwrap_or(ARCH_ARM);
+    if is_exe {
+        kernel::set_arch(emu, arch, pe::mips_fp_hard(pe.machine)).map_err(bad)?;
+    } else if arch != emu.core.arch() {
+        let msg = format!("is built for {}, but the process runs {} code", pe::arch_name(arch), pe::arch_name(emu.core.arch()));
+        return Err(bad(msg));
+    }
     let mut img = pe::build_image(bytes, &pe).map_err(bad)?;
     let base = choose_base(emu, &pe, is_exe).map_err(|e| LoadErr::new(ERROR_MOD_NOT_FOUND, format!("{name}: {e}")))?;
     let st = pe::apply_relocations(&mut img, &pe, base).map_err(bad)?;
@@ -250,13 +259,18 @@ fn apply_patches(emu: &mut Emu, name: &str, img: &mut [u8], image_base: u32) {
     }
 }
 
+/// The built-in DLLs (MFC) implement the ARM builds' exports and ordinals; other CPUs need the real DLL files.
+fn builtin_fits(emu: &Emu) -> bool {
+    emu.core.arch() == ARCH_ARM
+}
+
 /// Loads (or references) a module by name or path. Already-loaded modules match by file name.
 pub fn load_by_name(emu: &mut Emu, name: &str, importer_dir: Option<&str>, ctx: &mut LoadCtx, resolve: bool) -> Result<u32, LoadErr> {
     // gpsapi.dll exists only on devices with the GPS Intermediate Driver (Config::gps.api).
     if let Some(dll) = hle_dll(name).filter(|d| *d != GPSAPI_DLL || emu.cfg.gps.api) {
         return Ok(ensure_hle(emu, dll, false));
     }
-    if let Some(dll) = builtin_dll(name).filter(|_| emu.cfg.native_mfc) {
+    if let Some(dll) = builtin_dll(name).filter(|_| emu.cfg.native_mfc && builtin_fits(emu)) {
         return Ok(ensure_hle(emu, dll, false));
     }
     if let Some(h) = find_loaded(emu, name) {
@@ -272,7 +286,7 @@ pub fn load_by_name(emu: &mut Emu, name: &str, importer_dir: Option<&str>, ctx: 
     }
     let Some(path) = search(emu, name, importer_dir) else {
         // Not on disk: a DLL the embedder implements (an OEM DLL of the device), if configured, else a built-in one.
-        if let Some(dll) = host_dll(emu, name).or_else(|| builtin_dll(name)) {
+        if let Some(dll) = host_dll(emu, name).or_else(|| builtin_dll(name).filter(|_| builtin_fits(emu))) {
             return Ok(ensure_hle(emu, dll, false));
         }
         return Err(LoadErr::new(ERROR_MOD_NOT_FOUND, format!("{name} not found")));

@@ -19,14 +19,17 @@ fn code_like(emu: &Emu, v: u32) -> bool {
     in_image && cpu::pte(emu, v) & PTE_PRESENT != 0
 }
 
-/// LR first, then return-address-looking words on the stack.
+/// The link register first (ARM LR, MIPS $ra), then return-address-looking words on the stack.
 pub fn backtrace(emu: &Emu) -> Vec<String> {
     let mut out = Vec::new();
-    let pc = cpu::reg(emu, 15);
+    let pc = emu.core.pc();
     out.push(format!("pc {}", describe(emu, pc)));
-    let lr = cpu::reg(emu, 14);
-    out.push(format!("lr {}", describe(emu, lr & !1)));
-    let sp = cpu::reg(emu, 13);
+    let lr = super::callconv::link_register(emu);
+    if let Some(lr) = lr {
+        out.push(format!("lr {}", describe(emu, lr & !1)));
+    }
+    let lr = lr.unwrap_or(u32::MAX);
+    let sp = super::callconv::sp(emu);
     for i in 0..BACKTRACE_SCAN_WORDS {
         if out.len() >= BACKTRACE_MAX {
             break;
@@ -55,18 +58,17 @@ pub fn crash(emu: &mut Emu, reason: &str) {
         return;
     }
     let reason = &with_missing_dlls(emu, reason);
-    let regs = cpu::regs17(emu);
+    let (names, regs) = super::callconv::crash_regs(emu);
+    let pc = emu.core.pc();
     let bt = backtrace(emu);
     let tid = emu.kernel.threads.cur.unwrap_or(0);
     emu.log(LogLevel::Error, "kernel", &format!("CRASH (thread 0x{tid:08x}): {reason}"));
-    let names =
-        ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "sp", "lr", "pc", "cpsr"];
     let dump: Vec<String> = names.iter().zip(regs.iter()).map(|(n, v)| format!("{n}={v:08x}")).collect();
     emu.log(LogLevel::Error, "kernel", &dump.join(" "));
     for l in &bt {
         emu.log(LogLevel::Error, "kernel", &format!("  at {l}"));
     }
-    emu.plat.emit(HostEvent::Crash { reason: reason.to_string(), pc: regs[15], regs, backtrace: bt });
+    emu.plat.emit(HostEvent::Crash { reason: reason.to_string(), pc, regs, reg_names: names, backtrace: bt });
     exit_process(emu, 0xC000_0005);
 }
 

@@ -4,6 +4,7 @@
 //! TerminateProcess(GetCurrentProcess(), code) at IMPLICIT_CALL(SH_CURPROC, ID_PROC_TERMINATE). The kernel maps
 //! each handle id to an API set whose methods are coredll exports with the same arguments, the handle first.
 
+use super::arch::ArchLayout;
 use super::constants::*;
 use crate::api::ApiDef;
 use crate::emu::Emu;
@@ -36,17 +37,18 @@ const THREAD_METHODS: &[Option<&str>] = &[
     Some("CeSetThreadQuantum"),
 ];
 
-/// True for an address in the implicit call or METHOD_CALL range.
-pub fn is_kernel_call(pc: u32) -> bool {
-    (IMPLICIT_CALL_PAGE..METHOD_CALL_END).contains(&pc)
+/// True for an address in the implicit call or METHOD_CALL range of `l`.
+pub fn is_kernel_call(l: &ArchLayout, pc: u32) -> bool {
+    pc >= l.kernel_call_first_page() && (pc as u64) < l.kernel_call_end()
 }
 
 /// (hid, mid) of an implicit call address; None for METHOD_CALL addresses and misaligned ones.
-pub fn decode(pc: u32) -> Option<(u32, u32)> {
-    if pc >= FIRST_METHOD || !(FIRST_METHOD - pc).is_multiple_of(APICALL_SCALE) {
+pub fn decode(l: &ArchLayout, pc: u32) -> Option<(u32, u32)> {
+    let (first, scale) = (l.first_method, l.apicall_scale);
+    if pc >= first || !(first - pc).is_multiple_of(scale) {
         return None;
     }
-    let index = (FIRST_METHOD - pc) / APICALL_SCALE;
+    let index = (first - pc) / scale;
     let hid = index >> HANDLE_SHIFT;
     (hid <= HANDLE_MASK).then_some((hid, index & METHOD_MASK))
 }
@@ -66,8 +68,9 @@ pub fn api_name(hid: u32, mid: u32) -> Option<&'static str> {
 
 /// The HLE function behind a kernel call address, or a description of the unsupported call.
 pub fn resolve(emu: &Emu, pc: u32) -> Result<ApiDef, String> {
-    let Some((hid, mid)) = decode(pc) else {
-        return Err(format!("unsupported handle method call 0x{pc:08x} (METHOD_CALL {})", method_index(pc)));
+    let l = emu.kernel.layout;
+    let Some((hid, mid)) = decode(&l, pc) else {
+        return Err(format!("unsupported handle method call 0x{pc:08x} (METHOD_CALL {})", method_index(&l, pc)));
     };
     let Some(name) = api_name(hid, mid) else {
         return Err(format!("unsupported implicit kernel call 0x{pc:08x} (API set {hid}, method {mid})"));
@@ -75,8 +78,8 @@ pub fn resolve(emu: &Emu, pc: u32) -> Result<ApiDef, String> {
     Ok(emu.api.get(COREDLL, name).unwrap_or(ApiDef { dll: COREDLL, name, func: crate::loader::unimplemented }))
 }
 
-fn method_index(pc: u32) -> u32 {
-    pc.wrapping_sub(FIRST_METHOD) / APICALL_SCALE
+fn method_index(l: &ArchLayout, pc: u32) -> u32 {
+    pc.wrapping_sub(l.first_method) / l.apicall_scale
 }
 
 const COREDLL: &str = "coredll.dll";

@@ -45,16 +45,19 @@ final class EmulatorSession: ObservableObject, Identifiable {
         var startedAt: Date?
     }
 
-    /// The last crash ({"type":"crash"}): registers R0..R15 and CPSR, and the guest backtrace.
+    /// The last crash ({"type":"crash"}): the CPU's registers with their names, and the guest backtrace.
     struct CrashReport: Equatable {
         let program: String
         let reason: String
         let pc: UInt32
         let regs: [UInt32]
+        /// "regNames" of the event; empty from an older core, whose registers are ARM's R0..R15 and CPSR.
+        var regNames: [String] = []
         let backtrace: [String]
 
         var text: String {
-            let names = (0..<HostConstants.crashRegisterCount).map { $0 == HostConstants.crashRegisterCount - 1 ? "CPSR" : "R\($0)" }
+            let arm = (0..<HostConstants.crashRegisterCount).map { $0 == HostConstants.crashRegisterCount - 1 ? "CPSR" : "R\($0)" }
+            let names = regNames.isEmpty ? arm : regNames.map { $0.uppercased() }
             let regLines = zip(names, regs).map { String(format: "%@\t0x%08X", $0, $1) }
             return ([ "\(program): \(reason)", String(format: "PC\t0x%08X", pc), "" ] + regLines
                     + (backtrace.isEmpty ? [] : ["", "Backtrace:"] + backtrace)).joined(separator: "\n")
@@ -370,6 +373,7 @@ final class EmulatorSession: ObservableObject, Identifiable {
             crashReported = true
             lastCrash = CrashReport(program: runningProgram ?? "", reason: reason, pc: pc,
                                     regs: (e["regs"] as? [NSNumber] ?? []).map(\.uint32Value),
+                                    regNames: e["regNames"] as? [String] ?? [],
                                     backtrace: e["backtrace"] as? [String] ?? [])
             crashed(String(format: "%@ at address 0x%08X", reason, pc))
         case "stats":

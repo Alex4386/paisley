@@ -36,9 +36,27 @@ fn parses_headers() {
 fn rejects_bad_images() {
     assert!(pe::parse(b"hello").is_err());
     let mut f = test_dll();
-    f[0x84] = 0x4C; // machine 0x014C (i386)
+    f[0x84] = 0xA6; // machine 0x01A6 (SH4): no core runs it
     f[0x85] = 0x01;
     assert!(pe::parse(&f).unwrap_err().contains("machine"));
+    f[0x84] = 0x64; // machine 0x8664 (x64): CE has no 64-bit CPU
+    f[0x85] = 0x86;
+    assert!(pe::parse(&f).unwrap_err().contains("machine"));
+}
+
+#[test]
+fn machine_types_pick_the_core() {
+    use wince_core::abi::{ARCH_ARM, ARCH_MIPS, ARCH_X86};
+    assert_eq!(pe::arch_of(0x01C2), Some(ARCH_ARM));
+    assert_eq!(pe::arch_of(0x0169), Some(ARCH_MIPS));
+    assert_eq!(pe::arch_of(0x0366), Some(ARCH_MIPS));
+    assert_eq!(pe::arch_of(0x014C), Some(ARCH_X86));
+    assert_eq!(pe::arch_of(0xAA64), None);
+    assert!(pe::mips_fp_hard(0x0366) && !pe::mips_fp_hard(0x0169));
+    let mut f = test_dll();
+    f[0x84] = 0x4C; // i386
+    f[0x85] = 0x01;
+    assert_eq!(pe::parse(&f).unwrap().machine, 0x014C);
 }
 
 #[test]
@@ -72,6 +90,27 @@ fn high_and_low_relocations() {
     pe::apply_relocations(&mut img, &p, TEST_BASE + 0x0123_0010).unwrap();
     assert_eq!(pe::rd32(&img, 0x2000), Some(TEST_BASE + 0x1010 + 0x0123_0000));
     assert_eq!(pe::rd32(&img, 0x2008), Some(0x1234_5678 + 0x10));
+}
+
+#[test]
+fn mips_jump_relocations() {
+    let f = test_dll();
+    let mut p = pe::parse(&f).unwrap();
+    let mut img = pe::build_image(&f, &p).unwrap();
+    // J 0x00012340 at 0x2010 and a MIPS16 JAL to the same target at 0x2014 (halfwords 0x1800, 0x48D0).
+    img[0x2010..0x2014].copy_from_slice(&(0x0800_0000u32 | (0x0001_2340 >> 2)).to_le_bytes());
+    img[0x2014..0x2016].copy_from_slice(&0x1800u16.to_le_bytes());
+    img[0x2016..0x2018].copy_from_slice(&0x48D0u16.to_le_bytes());
+    let blk = [0x2000u32.to_le_bytes(), 12u32.to_le_bytes()].concat();
+    img[0x4000..0x4008].copy_from_slice(&blk);
+    img[0x4008..0x400A].copy_from_slice(&((IMAGE_REL_BASED_MIPS_JMPADDR << 12) | 0x010).to_le_bytes());
+    img[0x400A..0x400C].copy_from_slice(&((IMAGE_REL_BASED_MIPS_JMPADDR16 << 12) | 0x014).to_le_bytes());
+    p.dirs[IMAGE_DIRECTORY_ENTRY_BASERELOC].size = 12;
+    let st = pe::apply_relocations(&mut img, &p, p.image_base + 0x0010_0000).unwrap();
+    assert_eq!(st.applied, 2);
+    assert_eq!(pe::rd32(&img, 0x2010), Some(0x0800_0000 | (0x0011_2340 >> 2)));
+    assert_eq!(pe::rd16(&img, 0x2014), Some(0x1880));
+    assert_eq!(pe::rd16(&img, 0x2016), Some(0x48D0));
 }
 
 #[test]
