@@ -1,11 +1,12 @@
 //! CDC, CPaintDC and CGdiObject, and MFC for CE's wce_ GDI helpers (CE lacks CreateFont and CreateRectRgn).
 
 use super::cont::{core, done, vcall, Step};
-use super::data::{VT_DC, VT_PAINTDC};
+use super::data::{base, rtc, C_IMAGELIST, VT_DC, VT_IMAGELIST, VT_PAINTDC};
 use super::layout::*;
 use super::wndmap::{dc_from_handle, hwnd_of};
 use super::{addr, Args, Native, INTERNAL, MFC};
 use crate::emu::Emu;
+use crate::gwes::gdi::constants::{ETO_OPAQUE, PS_DASH, PS_DOT};
 use crate::{kernel, mem};
 
 fn construct_dc(emu: &mut Emu, this: u32, vt: u32) {
@@ -243,7 +244,93 @@ fn wce_set_rect_rgn(emu: &mut Emu, a: &Args) -> Step {
     done(u32::from(r != ERROR_RGN))
 }
 
+/// ?wce_CreatePen@@YAPAUHPEN__@@HHK@Z (nPenStyle, nWidth, crColor): CreatePenIndirect, as the release DLL does it:
+/// CE has no PS_DOT (a dotted pen becomes PS_DASH) and a zero width becomes 1.
+fn wce_create_pen(emu: &mut Emu, a: &Args) -> Step {
+    let [style, width, color, _] = a.r;
+    let style = if style == PS_DOT { PS_DASH } else { style };
+    let lp = kernel::heap_alloc(emu, SIZEOF_LOGPEN, true);
+    mem::w32(emu, lp, style);
+    mem::w32(emu, lp + LOGPEN_WIDTH, if width == 0 { 1 } else { width });
+    mem::w32(emu, lp + LOGPEN_WIDTH + 4, 1);
+    mem::w32(emu, lp + LOGPEN_COLOR, color);
+    let h = core(emu, "CreatePenIndirect", &[lp]);
+    kernel::heap_free(emu, lp);
+    done(h)
+}
+
+/// ?FillSolidRect@CDC@@QAAXHHHHK@Z (this, x, y, cx, cy, clr): SetBkColor, then an opaque ExtTextOut of no text.
+fn fill_solid_rect(emu: &mut Emu, a: &Args) -> Step {
+    let [this, x, y, cx] = a.r;
+    let (cy, clr) = (a.get(emu, 4), a.get(emu, 5));
+    let hdc = mem::r32(emu, this + DC_HDC);
+    core(emu, "SetBkColor", &[hdc, clr]);
+    let rc = kernel::heap_alloc(emu, 16, false);
+    for (i, v) in [x, y, x.wrapping_add(cx), y.wrapping_add(cy)].iter().enumerate() {
+        mem::w32(emu, rc + 4 * i as u32, *v);
+    }
+    core(emu, "ExtTextOutW", &[hdc, 0, 0, ETO_OPAQUE, rc, 0, 0, 0]);
+    kernel::heap_free(emu, rc);
+    done(0)
+}
+
+/// ?SetBkMode@CDC@@QAAHH@Z: the output DC (when it differs) and the attribute DC; the attribute DC's old mode.
+fn set_bk_mode(emu: &mut Emu, a: &Args) -> Step {
+    let [this, mode, _, _] = a.r;
+    let (out, attrib) = (mem::r32(emu, this + DC_HDC), mem::r32(emu, this + DC_HATTRIB));
+    let mut old = 0;
+    if out != attrib {
+        old = core(emu, "SetBkMode", &[out, mode]);
+    }
+    if attrib != 0 {
+        old = core(emu, "SetBkMode", &[attrib, mode]);
+    }
+    done(old)
+}
+
+/// ??0CImageList@@QAA@XZ
+fn image_list_ctor(emu: &mut Emu, a: &Args) -> Step {
+    let vt = addr(emu, VT_IMAGELIST);
+    mem::w32(emu, a.r[0], vt);
+    mem::w32(emu, a.r[0] + IL_HIMAGELIST, 0);
+    done(a.r[0])
+}
+
+/// ?DeleteImageList@CImageList@@QAAHXZ: Detach, then ImageList_Destroy; FALSE when there is no image list.
+fn delete_image_list(emu: &mut Emu, a: &Args) -> Step {
+    let h = mem::r32(emu, a.r[0] + IL_HIMAGELIST);
+    if h == 0 {
+        return done(0);
+    }
+    mem::w32(emu, a.r[0] + IL_HIMAGELIST, 0);
+    done(core(emu, "ImageList_Destroy", &[h]))
+}
+
+/// ??1CImageList@@UAA@XZ
+fn image_list_dtor(emu: &mut Emu, a: &Args) -> Step {
+    delete_image_list(emu, a);
+    done(0)
+}
+
+fn image_list_deleting_dtor(emu: &mut Emu, a: &Args) -> Step {
+    image_list_dtor(emu, a);
+    if a.r[1] & 1 != 0 {
+        kernel::heap_free(emu, a.r[0]);
+    }
+    done(a.r[0])
+}
+
 pub const FUNCS: &[(&str, &str, Native)] = &[
+    (MFC, "?wce_CreatePen@@YAPAUHPEN__@@HHK@Z", wce_create_pen),
+    (MFC, "?FillSolidRect@CDC@@QAAXHHHHK@Z", fill_solid_rect),
+    (MFC, "?SetBkMode@CDC@@QAAHH@Z", set_bk_mode),
+    (MFC, "??0CImageList@@QAA@XZ", image_list_ctor),
+    (MFC, "??1CImageList@@UAA@XZ", image_list_dtor),
+    (INTERNAL, "dtor:CImageList", image_list_deleting_dtor),
+    (MFC, "?DeleteImageList@CImageList@@QAAHXZ", delete_image_list),
+    (INTERNAL, "rtc:CImageList", rtc::<C_IMAGELIST>),
+    (INTERNAL, "base:CImageList", base::<C_IMAGELIST>),
+    (MFC, "?GetRuntimeClass@CImageList@@UBAPAUCRuntimeClass@@XZ", rtc::<C_IMAGELIST>),
     (MFC, "??0CDC@@QAA@XZ", dc_ctor),
     (MFC, "??1CDC@@UAA@XZ", dc_dtor),
     (INTERNAL, "dtor:CDC", dc_deleting_dtor),

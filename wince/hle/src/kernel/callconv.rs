@@ -79,6 +79,18 @@ pub fn return_address(emu: &mut Emu) -> u32 {
     }
 }
 
+/// Changes where the trapped call returns to (ARM LR, MIPS $ra, x86 [ESP]).
+pub fn set_return_address(emu: &mut Emu, ret: u32) {
+    match arch(emu) {
+        ARCH_X86 => {
+            let sp = sp(emu);
+            mem::w32(emu, sp, ret);
+        }
+        ARCH_MIPS => cpu::set_reg(emu, MIPS_RA, ret),
+        _ => cpu::set_reg(emu, ST_LR, ret),
+    }
+}
+
 /// The link register, if the CPU has one (for backtraces).
 pub fn link_register(emu: &Emu) -> Option<u32> {
     match arch(emu) {

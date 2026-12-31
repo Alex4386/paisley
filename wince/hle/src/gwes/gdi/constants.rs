@@ -73,6 +73,8 @@ pub const BS_DIBPATTERNPT: u32 = 6;
 // ── Pen styles ──
 pub const PS_SOLID: u32 = 0;
 pub const PS_DASH: u32 = 1;
+/// wingdi.h; CE's pens have no dotted style.
+pub const PS_DOT: u32 = 2;
 pub const PS_NULL: u32 = 5;
 pub const PS_STYLE_MASK: u32 = 0x0000_000F;
 /// Cosmetic dash pattern (pixels on, pixels off), as drawn by GDI for PS_DASH.

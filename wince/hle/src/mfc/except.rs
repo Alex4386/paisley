@@ -7,7 +7,7 @@ use super::layout::*;
 use super::{addr, cstring, tid, Args, Native, INTERNAL, MFC};
 use crate::api::ApiResult;
 use crate::emu::Emu;
-use crate::kernel::{self, cpu, ThreadId};
+use crate::kernel::{self, ThreadId};
 use crate::mem;
 
 /// CFileException causes.
@@ -159,16 +159,11 @@ pub fn throw(emu: &mut Emu, t: ThreadId, e: u32) -> ApiResult {
         }
         mem::w32(emu, top + LINK_EXCEPTION, e);
         // longjmp(link->m_jumpBuf, 1): the jmp_buf is the link's first member.
-        for i in 0..8 {
-            let v = mem::r32(emu, top + 4 * i);
-            cpu::set_reg(emu, 4 + i as usize, v);
-        }
-        let sp = mem::r32(emu, top + JMP_SP);
-        let lr = mem::r32(emu, top + JMP_LR);
+        let sp = crate::crt::setjmp::saved_sp(emu, top);
         unwind_to(emu, t, sp);
-        cpu::set_reg(emu, 13, sp);
-        cpu::set_reg(emu, 0, 1);
-        cpu::set_pc_interwork(emu, lr);
+        if !crate::crt::setjmp::restore(emu, top, 1) {
+            kernel::crash(emu, &format!("MFC exception link 0x{top:08x} cannot be read"));
+        }
         return ApiResult::NoReturn;
     }
 }

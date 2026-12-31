@@ -16,7 +16,7 @@
 use super::{native_at, Args, INTERNAL};
 use crate::api::{ApiCall, ApiResult};
 use crate::emu::Emu;
-use crate::kernel::{self, cpu, ThreadId};
+use crate::kernel::{self, callconv, ThreadId};
 use crate::platform::LogLevel;
 use crate::{loader, mem};
 
@@ -139,13 +139,14 @@ pub fn hcall(emu: &mut Emu, dll: &str, name: &str, args: &[u32]) -> u32 {
         emu.log(LogLevel::Error, "mfc", &format!("no HLE function {dll}!{name}"));
         return 0;
     };
-    let saved_sp = cpu::reg(emu, 13);
+    let saved_sp = callconv::sp(emu);
     let extra = args.len().saturating_sub(4) as u32;
-    let sp = saved_sp.wrapping_sub(4 * extra) & !7;
+    // Below the caller's frame (and a MIPS home area, which a callee may write): the call's fifth argument word.
+    let sp = saved_sp.wrapping_sub(16 + 4 * extra) & !7;
     for (i, a) in args.iter().skip(4).enumerate() {
         mem::w32(emu, sp + 4 * i as u32, *a);
     }
-    cpu::set_reg(emu, 13, sp);
+    callconv::set_sp(emu, sp.wrapping_sub(16));
     let mut regs = [0u32; 4];
     for (i, a) in args.iter().take(4).enumerate() {
         regs[i] = *a;
@@ -160,7 +161,7 @@ pub fn hcall(emu: &mut Emu, dll: &str, name: &str, args: &[u32]) -> u32 {
             0
         }
     };
-    cpu::set_reg(emu, 13, saved_sp);
+    callconv::set_sp(emu, saved_sp);
     r
 }
 
@@ -173,7 +174,7 @@ pub fn core(emu: &mut Emu, name: &str, args: &[u32]) -> u32 {
 /// nested guest calls.
 pub fn run(emu: &mut Emu, c: &ApiCall, step: Step) -> ApiResult {
     if kernel::is_direct_trap(emu, c) {
-        let lr = cpu::reg(emu, 14);
+        let lr = callconv::return_address(emu);
         return drive(emu, c.tid, step, lr);
     }
     ApiResult::Ret(run_sync(emu, step))
@@ -204,25 +205,16 @@ fn run_sync(emu: &mut Emu, mut step: Step) -> u32 {
 fn drive(emu: &mut Emu, tid: ThreadId, step: Step, ret_lr: u32) -> ApiResult {
     match step {
         Step::Done(v) => {
-            cpu::set_reg(emu, 14, ret_lr);
+            callconv::set_return_address(emu, ret_lr);
             ApiResult::Ret(v)
         }
         Step::Throw(e) => super::except::throw(emu, tid, e),
         Step::Call { addr, args, then } => {
-            let sp = cpu::reg(emu, 13);
-            let extra = args.len().saturating_sub(4) as u32;
-            let sp_call = sp.wrapping_sub(4 * extra) & !7;
-            for (i, a) in args.iter().skip(4).enumerate() {
-                mem::w32(emu, sp_call + 4 * i as u32, *a);
-            }
-            emu.mfc.conts.entry(tid).or_default().push(Frame { then, ret_lr, sp_call, sp_restore: sp });
-            for i in 0..4 {
-                cpu::set_reg(emu, i, args.get(i).copied().unwrap_or(0));
-            }
+            let sp = callconv::sp(emu);
             let cont = loader::thunk_for(emu, INTERNAL, CONTINUE);
-            cpu::set_reg(emu, 13, sp_call);
-            cpu::set_reg(emu, 14, cont);
-            cpu::set_pc_interwork(emu, addr);
+            callconv::enter(emu, addr, &args, cont, sp);
+            let sp_call = callconv::sp(emu);
+            emu.mfc.conts.entry(tid).or_default().push(Frame { then, ret_lr, sp_call, sp_restore: sp });
             ApiResult::NoReturn
         }
     }
@@ -230,7 +222,7 @@ fn drive(emu: &mut Emu, tid: ThreadId, step: Step, ret_lr: u32) -> ApiResult {
 
 /// mfc.internal!Continue: a guest call made by `drive` returned.
 pub fn resume(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {
-    let sp = cpu::reg(emu, 13);
+    let sp = callconv::sp(emu);
     let frames = emu.mfc.conts.entry(c.tid).or_default();
     // Frames whose callee was unwound past (longjmp) are dead.
     while frames.last().is_some_and(|f| f.sp_call < sp) {
@@ -244,8 +236,8 @@ pub fn resume(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {
         kernel::crash(emu, &format!("guest call from built-in MFC returned with SP 0x{sp:08x}, expected 0x{:08x}", f.sp_call));
         return ApiResult::NoReturn;
     }
-    cpu::set_reg(emu, 13, f.sp_restore);
-    let step = (f.then)(emu, c.regs[0]);
+    callconv::set_sp(emu, f.sp_restore);
+    let step = (f.then)(emu, callconv::result(emu));
     drive(emu, c.tid, step, f.ret_lr)
 }
 

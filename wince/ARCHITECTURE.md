@@ -75,8 +75,13 @@ The browser runs the emulator in a dedicated worker. Mounted folders arrive as `
   - x86: every function is cdecl on CE (its headers define `__stdcall` as `__cdecl`): arguments at `[ESP+4]`…,
     results in EAX(:EDX), floating-point results in ST(0).
   Return floating-point results with `ApiResult::f64` / `f32` (`RetFloat`), so each CPU gets them where it expects.
-- The built-in MFC (`hle/src/mfc`) implements the ARM builds' ordinals and calling convention; MIPS and x86 processes
-  load the real MFC DLLs.
+- The built-in MFC (`hle/src/mfc`) implements the ordinals of the RISC builds, which ARM and MIPS share (a GiNi
+  build for each imports the same ordinals); its guest calls and TRY/CATCH unwinding go through `callconv` and the
+  per-CPU setjmp. x86 MFC mangles members as `__thiscall`, so its ordinals differ: x86 processes load the real MFC
+  DLLs.
+- The MIPS coredll numbers its compiler runtime helpers (2000-2054) differently from ARM, and no public .def lists
+  them: `api/ordinals_mips.rs` holds the meanings recovered from MIPS images' call sites, and the loader names
+  coredll imports of MIPS images through it (`api::export_name_for`).
 - **Generic emulator rule** (from the repo-root CLAUDE.md): no app-specific hacks. Implement real CE behaviour; the
   target app only exposes what is missing.
 - Keep files under 500 lines. Named constants live in a `constants.rs` per module. Look values up in the CE SDK

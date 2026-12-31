@@ -1,6 +1,6 @@
 //! setjmp / longjmp for each CPU. setjmp is reached by a call to its thunk, so the callee-saved registers, the stack
 //! pointer and the return address at the trap are exactly the caller's state; longjmp puts them back and returns
-//! `val` (1 if 0) from that setjmp.
+//! `val` (1 if 0) from that setjmp. MFC's TRY/CATCH (setjmp based on CE) unwinds through `restore`.
 
 use super::constants::*;
 use super::util::{branch_exchange, reg, set_reg};
@@ -62,13 +62,28 @@ pub fn setjmp(e: &mut Emu, c: &mut ApiCall) -> ApiResult {
 
 /// longjmp(buf, val).
 pub fn longjmp(e: &mut Emu, c: &mut ApiCall) -> ApiResult {
-    let (buf, val) = (c.regs[0], c.regs[1]);
+    if restore(e, c.regs[0], c.regs[1]) { ApiResult::NoReturn } else { ApiResult::Void }
+}
+
+/// The stack pointer a setjmp buffer returns to.
+pub fn saved_sp(e: &mut Emu, buf: u32) -> u32 {
+    let w = match e.core.arch() {
+        ARCH_X86 => JB_X86_ESP,
+        ARCH_MIPS => JB_MIPS_SP,
+        _ => JB_SP,
+    };
+    mem::r32(e, buf + 4 * w)
+}
+
+/// Puts the CPU into the state of the setjmp that filled `buf`, returning `val` (1 if 0) from it. False (and
+/// nothing changed) if the buffer cannot be read.
+pub fn restore(e: &mut Emu, buf: u32, val: u32) -> bool {
     let mut words = [0u32; 24];
     for (i, w) in words.iter_mut().enumerate() {
         *w = mem::r32(e, buf + 4 * i as u32);
     }
     if e.kernel.pending_fault.is_some() {
-        return ApiResult::Void;
+        return false;
     }
     let val = if val == 0 { 1 } else { val };
     let w = |i: u32| words[i as usize];
@@ -108,5 +123,5 @@ pub fn longjmp(e: &mut Emu, c: &mut ApiCall) -> ApiResult {
             branch_exchange(e, w(JB_LR));
         }
     }
-    ApiResult::NoReturn
+    true
 }

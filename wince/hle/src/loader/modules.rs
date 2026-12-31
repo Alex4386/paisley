@@ -8,7 +8,7 @@ pub use super::names::*;
 use crate::emu::Emu;
 use crate::platform::LogLevel;
 use crate::{fs, kernel};
-use wince_core::abi::ARCH_ARM;
+use wince_core::abi::{ARCH_ARM, ARCH_X86};
 
 pub struct Module {
     pub info: ModuleInfo,
@@ -259,9 +259,11 @@ fn apply_patches(emu: &mut Emu, name: &str, img: &mut [u8], image_base: u32) {
     }
 }
 
-/// The built-in DLLs (MFC) implement the ARM builds' exports and ordinals; other CPUs need the real DLL files.
+/// The built-in DLLs (MFC) implement the exports and ordinals of the RISC builds: ARM and MIPS share them (their C++
+/// names mangle alike, and a GiNi build for each imports the same ordinals). x86 MFC mangles member functions as
+/// __thiscall, so its ordinals differ: x86 processes need the real DLL files.
 fn builtin_fits(emu: &Emu) -> bool {
-    emu.core.arch() == ARCH_ARM
+    emu.core.arch() != ARCH_X86
 }
 
 /// Loads (or references) a module by name or path. Already-loaded modules match by file name.
@@ -296,10 +298,10 @@ pub fn load_by_name(emu: &mut Emu, name: &str, importer_dir: Option<&str>, ctx: 
 }
 
 /// The export name an import stands for, for thunks of HLE or missing DLLs.
-pub fn fallback_name(dll: &str, what: &ImportRef) -> String {
+pub fn fallback_name(arch: u32, dll: &str, what: &ImportRef) -> String {
     match what {
         ImportRef::Name(n) => n.clone(),
-        ImportRef::Ordinal(o) => api::export_name(dll, *o).map_or_else(|| format!("#{o}"), str::to_string),
+        ImportRef::Ordinal(o) => api::export_name_for(arch, dll, *o).map_or_else(|| format!("#{o}"), str::to_string),
     }
 }
 
@@ -316,7 +318,7 @@ pub fn resolve_export(emu: &mut Emu, h: u32, what: ProcName, ctx: &mut LoadCtx, 
         let dll = m.info.name.clone();
         let name = match what {
             ProcName::Name(n) => n.to_string(),
-            ProcName::Ordinal(o) => match api::export_name(&dll, o) {
+            ProcName::Ordinal(o) => match api::export_name_for(emu.core.arch(), &dll, o) {
                 Some(n) => n.to_string(),
                 None if strict => return None,
                 None => format!("#{o}"),
@@ -380,7 +382,7 @@ pub fn bind_imports(emu: &mut Emu, base: u32, ctx: &mut LoadCtx) {
             let addr = match addr {
                 Some(a) => a,
                 None => {
-                    let n = fallback_name(&dll_lc, &e.what);
+                    let n = fallback_name(emu.core.arch(), &dll_lc, &e.what);
                     if h.is_some() {
                         emu.log(LogLevel::Error, LOG_SRC, &format!("{mname}: unresolved import {dll_lc}!{n}"));
                     }

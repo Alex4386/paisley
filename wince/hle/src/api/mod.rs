@@ -3,6 +3,7 @@
 
 pub mod ordinals;
 pub mod ordinals_mangled;
+pub mod ordinals_mips;
 
 use crate::emu::Emu;
 
@@ -13,6 +14,17 @@ pub fn export_name(dll: &str, ordinal: u16) -> Option<&'static str> {
         let (_, t) = mangled_tables().find(|(d, _)| d.eq_ignore_ascii_case(dll))?;
         t.binary_search_by_key(&ordinal, |e| e.0).ok().map(|i| t[i].1)
     })
+}
+
+/// `export_name` for an image of CPU `arch` (wince_core::abi::ARCH_*): MIPS coredll numbers its runtime helpers
+/// differently (`ordinals_mips`).
+pub fn export_name_for(arch: u32, dll: &str, ordinal: u16) -> Option<&'static str> {
+    if arch == wince_core::abi::ARCH_MIPS && dll.eq_ignore_ascii_case("coredll.dll") {
+        if let Some(n) = ordinals_mips::mips_coredll(ordinal) {
+            return n;
+        }
+    }
+    export_name(dll, ordinal)
 }
 
 /// The ordinal tables of C++ DLLs: the libce .def ones and the recovered MFC ones.

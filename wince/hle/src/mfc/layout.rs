@@ -44,6 +44,11 @@ pub const TH_HTHREAD: u32 = 0x2c;
 pub const TH_THREAD_ID: u32 = 0x30;
 /// m_msgCur (MSG: hwnd, message, wParam, lParam, time, pt).
 pub const TH_MSG_CUR: u32 = 0x34;
+/// MSG.wParam.
+pub const MSG_WPARAM: u32 = 0x08;
+/// m_pThreadParams and m_pfnThreadProc (AfxBeginThread's worker procedure and its argument).
+pub const TH_THREAD_PARAMS: u32 = 0x50;
+pub const TH_THREAD_PROC: u32 = 0x54;
 pub const TH_PT_CURSOR_LAST: u32 = 0x5c;
 pub const TH_MSG_LAST: u32 = 0x64;
 pub const APP_HINSTANCE: u32 = 0x68;
@@ -61,6 +66,7 @@ pub const APP_WAIT_RESTORE: u32 = 0xa0;
 pub const APP_B0: u32 = 0xb0;
 pub const APP_B0_VALUE: u32 = 512;
 pub const SIZEOF_CWINAPP: u32 = 0xb4;
+pub const SIZEOF_CWINTHREAD: u32 = 0x68;
 
 pub const VT_INIT_INSTANCE: u32 = 0x54;
 pub const VT_RUN: u32 = 0x58;
@@ -68,6 +74,8 @@ pub const VT_THREAD_PRE_TRANSLATE: u32 = 0x5c;
 pub const VT_PUMP_MESSAGE: u32 = 0x60;
 pub const VT_ON_IDLE: u32 = 0x64;
 pub const VT_IS_IDLE_MESSAGE: u32 = 0x68;
+/// CWinThread::Delete (AfxBeginThread calls it through the vtable).
+pub const VT_THREAD_DELETE: u32 = 0x78;
 pub const VT_EXIT_INSTANCE: u32 = 0x6c;
 pub const VT_INIT_APPLICATION: u32 = 0x84;
 pub const VT_DO_MESSAGE_BOX: u32 = 0x8c;
@@ -92,6 +100,13 @@ pub const VT_SET_ATTRIB_DC: u32 = 0x14;
 pub const PDC_HWND: u32 = 0x18;
 pub const PDC_PS: u32 = 0x1c;
 pub const GDI_HOBJECT: u32 = 0x04;
+/// CImageList: vtable, m_hImageList.
+pub const IL_HIMAGELIST: u32 = 0x04;
+pub const SIZEOF_CIMAGELIST: u32 = 0x08;
+/// LOGPEN: lopnStyle, lopnWidth (POINT), lopnColor.
+pub const LOGPEN_WIDTH: u32 = 0x04;
+pub const LOGPEN_COLOR: u32 = 0x0c;
+pub const SIZEOF_LOGPEN: u32 = 0x10;
 
 // ── CFile / CFileException ──
 pub const FILE_HFILE: u32 = 0x04;
@@ -140,8 +155,6 @@ pub const LINK_TYPE: u32 = 0x2c;
 pub const LINK_PREV: u32 = 0x30;
 pub const LINK_EXCEPTION: u32 = 0x34;
 /// jmp_buf words: r4..r11, sp, lr.
-pub const JMP_SP: u32 = 8 * 4;
-pub const JMP_LR: u32 = 9 * 4;
 
 // ── CRuntimeClass / message maps ──
 pub const RTC_BASE_FN: u32 = 0x10;

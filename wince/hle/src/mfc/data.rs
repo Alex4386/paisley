@@ -28,6 +28,8 @@ pub const VT_FILE: &str = "vt:CFile";
 pub const VT_FILEDIALOG: &str = "vt:CFileDialog";
 pub const VT_FILEEXCEPTION: &str = "vt:CFileException";
 pub const VT_TESTCMDUI: &str = "vt:CTestCmdUI";
+pub const VT_WINTHREAD: &str = "vt:CWinThread";
+pub const VT_IMAGELIST: &str = "vt:CImageList";
 /// Name of the window class CWnd::PreCreateWindow uses when none is given.
 const AFX_WND: &str = "AfxWnd42u";
 
@@ -36,7 +38,7 @@ pub const CLASSES: &[(&str, &str, u32, &str)] = &[
     ("CObject", "", 4, "?classCObject@CObject@@2UCRuntimeClass@@B"),
     ("CCmdTarget", "CObject", SIZEOF_CCMDTARGET, "?classCCmdTarget@CCmdTarget@@2UCRuntimeClass@@B"),
     ("CWnd", "CCmdTarget", SIZEOF_CWND, "?classCWnd@CWnd@@2UCRuntimeClass@@B"),
-    ("CWinThread", "CCmdTarget", 0x68, "?classCWinThread@CWinThread@@2UCRuntimeClass@@B"),
+    ("CWinThread", "CCmdTarget", SIZEOF_CWINTHREAD, "?classCWinThread@CWinThread@@2UCRuntimeClass@@B"),
     ("CWinApp", "CWinThread", SIZEOF_CWINAPP, "?classCWinApp@CWinApp@@2UCRuntimeClass@@B"),
     ("CDC", "CObject", SIZEOF_CDC, "?classCDC@CDC@@2UCRuntimeClass@@B"),
     ("CPaintDC", "CDC", PDC_PS + SIZEOF_PAINTSTRUCT, "?classCPaintDC@CPaintDC@@2UCRuntimeClass@@B"),
@@ -50,6 +52,7 @@ pub const CLASSES: &[(&str, &str, u32, &str)] = &[
     ("CDialog", "CWnd", 0x64, "?classCDialog@CDialog@@2UCRuntimeClass@@B"),
     ("CCommonDialog", "CDialog", 0x64, "?classCCommonDialog@CCommonDialog@@2UCRuntimeClass@@B"),
     ("CFileDialog", "CCommonDialog", SIZEOF_CFILEDIALOG, "?classCFileDialog@CFileDialog@@2UCRuntimeClass@@B"),
+    ("CImageList", "CObject", SIZEOF_CIMAGELIST, "?classCImageList@CImageList@@2UCRuntimeClass@@B"),
 ];
 const C_OBJECT: usize = 0;
 const C_CMDTARGET: usize = 1;
@@ -68,6 +71,7 @@ const C_FILEEXCEPTION: usize = 13;
 const C_DIALOG: usize = 14;
 const C_COMMONDIALOG: usize = 15;
 const C_FILEDIALOG: usize = 16;
+pub(super) const C_IMAGELIST: usize = 17;
 
 /// Exported data objects the loader may resolve.
 pub const DATA_EXPORTS: &[&str] = &[
@@ -351,6 +355,10 @@ pub fn build(emu: &mut Emu) {
     );
     app.extend(WINAPP_SLOTS.iter().map(|s| s.to_string()));
     vtable(emu, &mut b, VT_WINAPP, &app);
+    let mut th = cmdtarget_slots("CWinThread", "dtor:CWinThread", CMDTARGET_SLOTS[CT_GET_MESSAGE_MAP], CMDTARGET_SLOTS[CT_ON_FINAL_RELEASE]);
+    th.extend(super::thread::WINTHREAD_SLOTS.iter().map(|s| s.to_string()));
+    vtable(emu, &mut b, VT_WINTHREAD, &th);
+    vtable(emu, &mut b, VT_IMAGELIST, &object_slots("CImageList", "dtor:CImageList"));
     let mut dc = object_slots("CDC", "dtor:CDC");
     dc.extend(DC_SLOTS.iter().map(|s| s.to_string()));
     vtable(emu, &mut b, VT_DC, &dc);
@@ -384,12 +392,12 @@ fn class_addr(emu: &mut Emu, i: usize) -> u32 {
 }
 
 /// GetRuntimeClass of class `I`.
-fn rtc<const I: usize>(emu: &mut Emu, _: &Args) -> Step {
+pub(super) fn rtc<const I: usize>(emu: &mut Emu, _: &Args) -> Step {
     done(class_addr(emu, I))
 }
 
 /// pfnGetBaseClass of class `I`.
-fn base<const I: usize>(emu: &mut Emu, _: &Args) -> Step {
+pub(super) fn base<const I: usize>(emu: &mut Emu, _: &Args) -> Step {
     let b = CLASSES[I].1;
     match CLASSES.iter().position(|c| c.0 == b) {
         Some(j) => done(class_addr(emu, j)),

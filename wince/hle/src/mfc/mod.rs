@@ -19,6 +19,7 @@ pub mod layout;
 pub mod misc;
 pub mod msg;
 pub mod ordinals;
+pub mod thread;
 pub mod wnd;
 mod wndmap;
 
@@ -86,6 +87,7 @@ fn all_natives() -> impl Iterator<Item = &'static (&'static str, &'static str, N
         .chain(gdi::FUNCS)
         .chain(misc::FUNCS)
         .chain(msg::FUNCS)
+        .chain(thread::FUNCS)
         .chain(wnd::FUNCS)
         .chain(wndmap::FUNCS)
         .chain(data::FUNCS)
