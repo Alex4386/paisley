@@ -9,18 +9,32 @@
 //! The built-in DLLs stand in when the files are missing, or always with `Config::native_mfc`.
 
 pub mod app;
+mod classes;
 pub mod cont;
 pub mod cstring;
 mod data;
+mod dialog;
 pub mod except;
 pub mod file;
+mod filetime;
+mod frame;
+mod framecmd;
+mod framelayout;
+mod framemsg;
 pub mod gdi;
+mod gdiex;
 pub mod layout;
+mod maps;
 pub mod misc;
+mod modal;
 pub mod msg;
 pub mod ordinals;
+mod slots;
+mod strex;
+mod sync;
 pub mod thread;
 pub mod wnd;
+mod wndex;
 mod wndmap;
 
 use crate::api::{ApiCall, ApiResult, ApiTable};
@@ -91,6 +105,19 @@ fn all_natives() -> impl Iterator<Item = &'static (&'static str, &'static str, N
         .chain(wnd::FUNCS)
         .chain(wndmap::FUNCS)
         .chain(data::FUNCS)
+        .chain(classes::FUNCS)
+        .chain(maps::FUNCS)
+        .chain(strex::FUNCS)
+        .chain(sync::FUNCS)
+        .chain(wndex::FUNCS)
+        .chain(filetime::FUNCS)
+        .chain(gdiex::FUNCS)
+        .chain(dialog::FUNCS)
+        .chain(modal::FUNCS)
+        .chain(frame::FUNCS)
+        .chain(framecmd::FUNCS)
+        .chain(framelayout::FUNCS)
+        .chain(framemsg::FUNCS)
 }
 
 fn index() -> &'static HashMap<(&'static str, &'static str), Native> {
@@ -128,7 +155,7 @@ pub fn data_export(emu: &mut Emu, dll: &str, name: &str) -> Option<u32> {
     if !dll.eq_ignore_ascii_case(MFC) && !dll.eq_ignore_ascii_case(OLE) {
         return None;
     }
-    if !data::DATA_EXPORTS.contains(&name) {
+    if !data::is_data_export(name) {
         return None;
     }
     Some(addr(emu, name))

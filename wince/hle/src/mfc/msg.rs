@@ -227,6 +227,11 @@ fn window_proc(emu: &mut Emu, a: &Args) -> Step {
 /// ?OnCommand@CWnd@@MAAHIJ@Z (this, wParam, lParam)
 fn on_command(emu: &mut Emu, a: &Args) -> Step {
     let [this, wp, lp, _] = a.r;
+    wnd_on_command(emu, this, wp, lp)
+}
+
+/// CWnd::OnCommand.
+pub fn wnd_on_command(emu: &mut Emu, this: u32, wp: u32, lp: u32) -> Step {
     let (id, code) = (lo(wp), hi(wp));
     if lp == 0 {
         if id == 0 {
@@ -322,6 +327,11 @@ fn on_child_notify(emu: &mut Emu, a: &Args) -> Step {
 fn on_cmd_msg(emu: &mut Emu, a: &Args) -> Step {
     let [this, id, ncode, extra] = a.r;
     let info = a.get(emu, 4);
+    cmd_target_on_cmd_msg(emu, this, id, ncode, extra, info)
+}
+
+/// CCmdTarget::OnCmdMsg: the command through `this`'s message maps.
+pub fn cmd_target_on_cmd_msg(emu: &mut Emu, this: u32, id: u32, ncode: u32, extra: u32, info: u32) -> Step {
     if ncode == CN_OLE_COMMAND {
         return done(0);
     }

@@ -1,4 +1,4 @@
-//! Debug output, process creation (unsupported: one process) and exit, and the SEH helpers.
+//! Debug output, the OS version, process creation (unsupported: one process) and exit, and the SEH helpers.
 
 use super::constants::*;
 use crate::api::{ApiCall, ApiResult, ApiTable};
@@ -12,6 +12,7 @@ const SEI_LP_FILE: u32 = 16;
 pub fn register(t: &mut ApiTable) {
     const D: &str = "coredll.dll";
     t.def(D, "OutputDebugStringW", output_debug_string);
+    t.def(D, "GetVersionExW", get_version_ex);
     t.def(D, "CreateProcessW", create_process);
     t.def(D, "TerminateProcess", terminate_process);
     t.def(D, "GetExitCodeProcess", get_exit_code_process);
@@ -27,6 +28,26 @@ fn output_debug_string(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {
         emu.log(LogLevel::Info, "debug", s.trim_end_matches(['\r', '\n']));
     }
     ApiResult::Void
+}
+
+/// GetVersionExW(lpVersionInformation): Windows CE 5.0. The caller sets dwOSVersionInfoSize; a smaller buffer fails
+/// with ERROR_INSUFFICIENT_BUFFER.
+fn get_version_ex(emu: &mut Emu, c: &mut ApiCall) -> ApiResult {
+    let p = c.arg(emu, 0);
+    if p == 0 {
+        c.set_last_error(emu, ERROR_INVALID_PARAMETER);
+        return ApiResult::Ret(0);
+    }
+    if mem::r32(emu, p) < SIZEOF_OSVERSIONINFOW {
+        c.set_last_error(emu, ERROR_INSUFFICIENT_BUFFER);
+        return ApiResult::Ret(0);
+    }
+    mem::w32(emu, p + OSVI_MAJOR, CE_MAJOR_VERSION);
+    mem::w32(emu, p + OSVI_MINOR, CE_MINOR_VERSION);
+    mem::w32(emu, p + OSVI_BUILD, CE_BUILD_NUMBER);
+    mem::w32(emu, p + OSVI_PLATFORM, VER_PLATFORM_WIN32_CE);
+    mem::fill(emu, p + OSVI_CSD, (SIZEOF_OSVERSIONINFOW - OSVI_CSD) as usize, 0);
+    ApiResult::Ret(1)
 }
 
 /// CreateProcessW(lpApplicationName, lpCommandLine, ...): only one process is emulated.

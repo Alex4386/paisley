@@ -1,8 +1,28 @@
 {
   "mfcce400.dll": {
+    "93": [
+      "??0CException@@QAA@H@Z",
+      "CObject ctor, CException vtable, m_bAutoDelete = the argument"
+    ],
+    "94": [
+      "??0CException@@QAA@XZ",
+      "CObject ctor, the same CException vtable as 93, m_bAutoDelete = TRUE"
+    ],
     "182": [
       "??0CString@@QAA@XZ",
       "stores the shared empty-string data pointer in *this; called on temporaries by operator+ and Mid"
+    ],
+    "185": [
+      "??0CSyncObject@@QAA@PBG@Z",
+      "CObject ctor, own vtable, m_hObject = NULL (the name is unused in release); after ??0CStringList"
+    ],
+    "190": [
+      "??0CTime@@QAA@ABU_SYSTEMTIME@@H@Z",
+      "reads wYear..wSecond and calls ??0CTime@@QAA@HHHHHHH@Z (CTime(0) before 1900); 189 (FILETIME) calls it"
+    ],
+    "191": [
+      "??0CTime@@QAA@ABV0@@Z",
+      "copy constructor: *this = *src (5 instructions)"
     ],
     "193": [
       "??0CTime@@QAA@HHHHHHH@Z",
@@ -48,6 +68,18 @@
       "?GetRuntimeClass@CBitmap@@UBAPAUCRuntimeClass@@XZ",
       "returns &classCBitmap"
     ],
+    "1446": [
+      "?GetRuntimeClass@CBitmapButton@@UBAPAUCRuntimeClass@@XZ",
+      "returns the CRuntimeClass named \"CBitmapButton\""
+    ],
+    "1447": [
+      "?GetRuntimeClass@CBrush@@UBAPAUCRuntimeClass@@XZ",
+      "returns the CRuntimeClass named \"CBrush\""
+    ],
+    "1448": [
+      "?GetRuntimeClass@CButton@@UBAPAUCRuntimeClass@@XZ",
+      "returns the CRuntimeClass named \"CButton\""
+    ],
     "1478": [
       "?GetRuntimeClass@CFont@@UBAPAUCRuntimeClass@@XZ",
       "returns &classCFont"
@@ -56,6 +88,18 @@
       "?GetRuntimeClass@CGdiObject@@UBAPAUCRuntimeClass@@XZ",
       "returns &classCGdiObject"
     ],
+    "1502": [
+      "?GetRuntimeClass@CMenu@@UBAPAUCRuntimeClass@@XZ",
+      "returns the CRuntimeClass named \"CMenu\""
+    ],
+    "1509": [
+      "?GetRuntimeClass@CPalette@@UBAPAUCRuntimeClass@@XZ",
+      "returns the CRuntimeClass named \"CPalette\""
+    ],
+    "1510": [
+      "?GetRuntimeClass@CPen@@UBAPAUCRuntimeClass@@XZ",
+      "returns the CRuntimeClass named \"CPen\""
+    ],
     "1520": [
       "?GetRuntimeClass@CRgn@@UBAPAUCRuntimeClass@@XZ",
       "returns &classCRgn"
@@ -63,6 +107,10 @@
     "1548": [
       "?GetRuntimeClass@CWnd@@UBAPAUCRuntimeClass@@XZ",
       "returns &classCWnd; slot 0 of the CWnd vtable"
+    ],
+    "2230": [
+      "?ReportError@CException@@UAAHII@Z",
+      "calls this->GetErrorMessage (slot 0x14) into a 512-char buffer, then AfxMessageBox; sorts between Replace and ReportSaveLoadException"
     ],
     "2453": [
       "?ShowWindow@CWnd@@QAAHH@Z",

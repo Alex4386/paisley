@@ -211,7 +211,12 @@ fn right(emu: &mut Emu, a: &Args) -> Step {
 
 /// ?GetBuffer@CString@@QAAPAGH@Z: an unshared buffer of at least nMinBufLength characters.
 fn get_buffer(emu: &mut Emu, a: &Args) -> Step {
-    let [this, min, _, _] = a.r;
+    let p = buffer(emu, a.r[0], a.r[1]);
+    done(p)
+}
+
+/// CString::GetBuffer: makes the data unshared with room for `min` characters, returns it.
+pub fn buffer(emu: &mut Emu, this: u32, min: u32) -> u32 {
     let d = mem::r32(emu, this);
     let n = nil(emu);
     let h = d - STR_HDR;
@@ -225,7 +230,7 @@ fn get_buffer(emu: &mut Emu, a: &Args) -> Step {
         super::write_units(emu, d, &u);
         mem::w32(emu, d - 8, u.len() as u32);
     }
-    done(mem::r32(emu, this))
+    mem::r32(emu, this)
 }
 
 fn trim(emu: &mut Emu, a: &Args, left: bool) -> Step {

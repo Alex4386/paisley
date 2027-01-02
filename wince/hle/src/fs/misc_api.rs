@@ -1,4 +1,5 @@
-//! CE property databases (unsupported: they fail cleanly) and ws2.dll WSAStartup/WSACleanup.
+//! CE property databases (unsupported: they fail cleanly) and WSAStartup/WSACleanup of ws2.dll and winsock.dll (CE's
+//! WinSock 1.1 DLL, which forwards to ws2).
 
 use super::constants::*;
 use super::guest::fail;
@@ -8,6 +9,7 @@ use crate::mem;
 
 const DLL: &str = "coredll.dll";
 const WS2: &str = "ws2.dll";
+const WINSOCK: &str = "winsock.dll";
 const WSA_DESCRIPTION: &str = "WinSock 2.0";
 const WSA_STATUS: &str = "Running";
 
@@ -24,6 +26,8 @@ pub fn register(t: &mut ApiTable) {
     t.def(DLL, "CeWriteRecordProps", db_fail_zero);
     t.def(WS2, "WSAStartup", wsa_startup);
     t.def(WS2, "WSACleanup", wsa_cleanup);
+    t.def(WINSOCK, "WSAStartup", wsa_startup);
+    t.def(WINSOCK, "WSACleanup", wsa_cleanup);
 }
 
 /// Database calls returning a CEOID/BOOL/count: 0 with ERROR_NOT_SUPPORTED.

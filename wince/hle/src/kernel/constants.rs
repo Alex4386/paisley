@@ -6,6 +6,20 @@
 pub const PAGE: u32 = 0x1000;
 // ── GetSystemInfo (winnt.h) ──
 pub const PROCESSOR_ARCHITECTURE_INTEL: u16 = 0;
+/// GetVersionEx: the emulated OS is Windows CE 5.0. CE's OSVERSIONINFO documentation allows a build number of 0.
+pub const CE_MAJOR_VERSION: u32 = 5;
+pub const CE_MINOR_VERSION: u32 = 0;
+pub const CE_BUILD_NUMBER: u32 = 0;
+/// winbase.h VER_PLATFORM_WIN32_CE.
+pub const VER_PLATFORM_WIN32_CE: u32 = 3;
+/// OSVERSIONINFOW: dwOSVersionInfoSize, dwMajorVersion, dwMinorVersion, dwBuildNumber, dwPlatformId,
+/// szCSDVersion[128].
+pub const OSVI_MAJOR: u32 = 4;
+pub const OSVI_MINOR: u32 = 8;
+pub const OSVI_BUILD: u32 = 12;
+pub const OSVI_PLATFORM: u32 = 16;
+pub const OSVI_CSD: u32 = 20;
+pub const SIZEOF_OSVERSIONINFOW: u32 = 276;
 pub const PROCESSOR_ARCHITECTURE_MIPS: u16 = 1;
 pub const PROCESSOR_ARCHITECTURE_ARM: u16 = 5;
 pub const PROCESSOR_INTEL_PENTIUM: u32 = 586;
@@ -147,6 +161,7 @@ pub const ERROR_INVALID_HANDLE: u32 = 6;
 pub const ERROR_NOT_ENOUGH_MEMORY: u32 = 8;
 pub const ERROR_OUTOFMEMORY: u32 = 14;
 pub const ERROR_INVALID_PARAMETER: u32 = 87;
+pub const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
 pub const ERROR_NOT_SUPPORTED: u32 = 50;
 /// CTL_CODE(DeviceType, Function, Method, Access) = DeviceType << 16 | Access << 14 | Function << 2 | Method (winioctl.h).
 pub const CTL_DEVICE_SHIFT: u32 = 16;

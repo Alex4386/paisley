@@ -333,3 +333,21 @@ fn ldexp_rounds_once() {
     assert_eq!(ldexp(1.5, i32::MIN), 0.0);
     assert_eq!(ldexp(1.5, i32::MAX), f64::INFINITY);
 }
+
+#[test]
+fn get_version_ex_reports_ce_5_and_array_new_allocates() {
+    use crate::kernel::constants::*;
+    let (mut emu, _log) = fake_emu(Config::default());
+    let p = crate::kernel::heap_alloc(&mut emu, SIZEOF_OSVERSIONINFOW, true);
+    // Too small a size field: refused.
+    crate::mem::w32(&mut emu, p, 20);
+    assert_eq!(api(&mut emu, "GetVersionExW", [p, 0, 0, 0]).0, 0);
+    crate::mem::w32(&mut emu, p, SIZEOF_OSVERSIONINFOW);
+    assert_eq!(api(&mut emu, "GetVersionExW", [p, 0, 0, 0]).0, 1);
+    assert_eq!(crate::mem::r32(&mut emu, p + OSVI_MAJOR), 5);
+    assert_eq!(crate::mem::r32(&mut emu, p + OSVI_PLATFORM), VER_PLATFORM_WIN32_CE);
+    let a = api(&mut emu, "??_U@YAPAXI@Z", [64, 0, 0, 0]).0;
+    assert_ne!(a, 0);
+    api(&mut emu, "??_V@YAXPAX@Z", [a, 0, 0, 0]);
+    assert!(emu.api.get("winsock.dll", "WSAStartup").is_some());
+}

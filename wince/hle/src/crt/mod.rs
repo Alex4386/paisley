@@ -24,7 +24,7 @@ mod convert;
 mod fmtmsg;
 mod math;
 mod misc;
-mod nls;
+pub(crate) mod nls;
 mod printf_api;
 pub(crate) mod setjmp;
 mod stdio;

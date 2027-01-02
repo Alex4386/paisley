@@ -1,7 +1,7 @@
 //! CDC, CPaintDC and CGdiObject, and MFC for CE's wce_ GDI helpers (CE lacks CreateFont and CreateRectRgn).
 
 use super::cont::{core, done, vcall, Step};
-use super::data::{base, rtc, C_IMAGELIST, VT_DC, VT_IMAGELIST, VT_PAINTDC};
+use super::data::{VT_DC, VT_IMAGELIST, VT_PAINTDC};
 use super::layout::*;
 use super::wndmap::{dc_from_handle, hwnd_of};
 use super::{addr, Args, Native, INTERNAL, MFC};
@@ -328,9 +328,6 @@ pub const FUNCS: &[(&str, &str, Native)] = &[
     (MFC, "??1CImageList@@UAA@XZ", image_list_dtor),
     (INTERNAL, "dtor:CImageList", image_list_deleting_dtor),
     (MFC, "?DeleteImageList@CImageList@@QAAHXZ", delete_image_list),
-    (INTERNAL, "rtc:CImageList", rtc::<C_IMAGELIST>),
-    (INTERNAL, "base:CImageList", base::<C_IMAGELIST>),
-    (MFC, "?GetRuntimeClass@CImageList@@UBAPAUCRuntimeClass@@XZ", rtc::<C_IMAGELIST>),
     (MFC, "??0CDC@@QAA@XZ", dc_ctor),
     (MFC, "??1CDC@@UAA@XZ", dc_dtor),
     (INTERNAL, "dtor:CDC", dc_deleting_dtor),

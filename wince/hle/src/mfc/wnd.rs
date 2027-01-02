@@ -42,7 +42,7 @@ fn create(emu: &mut Emu, a: &Args) -> Step {
 }
 
 /// CWnd::CreateEx(dwExStyle, class, name, style, x, y, cx, cy, hWndParent, nIDorHMenu, lpParam).
-fn create_window(emu: &mut Emu, this: u32, s: [u32; 4], pos: [i32; 4], hparent: u32, menu: u32, param: u32) -> Step {
+pub fn create_window(emu: &mut Emu, this: u32, s: [u32; 4], pos: [i32; 4], hparent: u32, menu: u32, param: u32) -> Step {
     let ms = addr(emu, data::MODULE_STATE);
     let hinst = mem::r32(emu, ms + MS_HINST);
     let cs = kernel::heap_alloc(emu, SIZEOF_CREATESTRUCTW, true);
@@ -120,7 +120,7 @@ fn post_create(emu: &mut Emu, this: u32, hwnd: u32) -> Step {
 
 /// _AfxCbtFilterHook for the window being created: Attach, PreSubclassWindow, subclass to AfxWndProc keeping the
 /// previous procedure in *GetSuperWndProcAddr().
-fn cbt_hook(emu: &mut Emu, hwnd: u32) -> Step {
+pub fn cbt_hook(emu: &mut Emu, hwnd: u32) -> Step {
     let t = tid(emu);
     let Some(&wnd) = emu.mfc.wnd_init.get(&t) else { return done(0) };
     attach_wnd(emu, wnd, hwnd);
@@ -154,7 +154,7 @@ fn afx_wnd_proc(emu: &mut Emu, a: &Args) -> Step {
     afx_wnd_proc_step(emu, hwnd, msg, wp, lp)
 }
 
-fn afx_wnd_proc_step(emu: &mut Emu, hwnd: u32, msg: u32, wp: u32, lp: u32) -> Step {
+pub fn afx_wnd_proc_step(emu: &mut Emu, hwnd: u32, msg: u32, wp: u32, lp: u32) -> Step {
     if msg == WM_QUERYAFXWNDPROC {
         return done(1);
     }
@@ -284,6 +284,19 @@ fn pre_create_window(emu: &mut Emu, a: &Args) -> Step {
     done(1)
 }
 const CS_DBLCLKS: u32 = 0x0008;
+const CS_HREDRAW: u32 = 0x0002;
+const CS_VREDRAW: u32 = 0x0001;
+/// COLOR_WINDOW + 1: the background brush of AfxFrameOrView classes.
+const FRAME_BRUSH: u32 = 5 + 1;
+
+/// MFC's frame and view class (AFX_WNDFRAMEORVIEW_REG in AfxEndDeferRegisterClass), registered on first use.
+pub fn frame_class(emu: &mut Emu) -> u32 {
+    let name = addr(emu, data::AFX_FRAME_CLASS);
+    let ms = addr(emu, data::MODULE_STATE);
+    let hinst = mem::r32(emu, ms + MS_HINST);
+    register_afx_class(emu, name, hinst, CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW, 0, FRAME_BRUSH, 0);
+    name
+}
 
 /// Registers an MFC window class (procedure wce_FirstDefWindowProc) unless it exists.
 fn register_afx_class(emu: &mut Emu, name: u32, hinst: u32, style: u32, cursor: u32, brush: u32, icon: u32) -> bool {

@@ -137,6 +137,11 @@ pub fn register(t: &mut ApiTable) {
     def(t, "_msize", h_msize);
     def(t, "??2@YAPAXI@Z", h_malloc);
     def(t, "??3@YAXPAX@Z", h_free);
+    // operator new[] / delete[], and their nothrow forms (malloc already returns NULL on failure).
+    def(t, "??_U@YAPAXI@Z", h_malloc);
+    def(t, "??_V@YAXPAX@Z", h_free);
+    def(t, "??_U@YAPAXIABUnothrow_t@std@@@Z", h_malloc);
+    def(t, "??_V@YAXPAXABUnothrow_t@std@@@Z", h_free);
     def(t, "??_L@YAXPAXIHP6AX0@Z1@Z", eh_vector_ctor);
     def(t, "??_M@YAXPAXIHP6AX0@Z@Z", eh_vector_dtor);
     def(t, "_purecall", purecall);

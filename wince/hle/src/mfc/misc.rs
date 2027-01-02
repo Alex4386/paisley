@@ -63,14 +63,19 @@ fn time_ctor(emu: &mut Emu, a: &Args) -> Step {
     let this = a.r[0];
     let [y, mo, d] = [a.r[1], a.r[2], a.r[3]].map(|v| v as i32 as i64);
     let (h, mi, s) = (a.get(emu, 4) as i32 as i64, a.get(emu, 5) as i32 as i64, a.get(emu, 6) as i32 as i64);
-    // mktime normalises out-of-range months.
+    let t = local_mktime(emu, [y, mo, d, h, mi, s]);
+    mem::w32(emu, this, t);
+    done(this)
+}
+
+/// mktime of a local [year, month, day, hour, minute, second] (out-of-range months are normalised).
+pub fn local_mktime(emu: &mut Emu, f: [i64; 6]) -> u32 {
+    let [y, mo, d, h, mi, s] = f;
     let m0 = mo - 1;
     let (y, m) = (y + m0.div_euclid(12), m0.rem_euclid(12) + 1);
     let days = days_from_civil(y, m as u32, 1) + d - 1;
     let local = days * SECS_PER_DAY + h * 3600 + mi * 60 + s;
-    let t = local - tz_secs(emu);
-    mem::w32(emu, this, t as u32);
-    done(this)
+    (local - tz_secs(emu)) as u32
 }
 
 /// ?GetCurrentTime@CTime@@SA?AV1@XZ (result)
@@ -83,19 +88,24 @@ fn time_now(emu: &mut Emu, a: &Args) -> Step {
 
 /// ?GetLocalTm@CTime@@QBAPAUtm@@PAU2@@Z (this, ptm): localtime into ptm, or MFC's static tm.
 fn time_local_tm(emu: &mut Emu, a: &Args) -> Step {
-    let t = mem::r32(emu, a.r[0]) as i32 as i64;
-    let local = t + tz_secs(emu);
+    let t = mem::r32(emu, a.r[0]);
+    let ptm = if a.r[1] != 0 { a.r[1] } else { addr(emu, STATIC_TM) };
+    let f = local_tm(emu, t);
+    for (i, v) in f.iter().enumerate() {
+        mem::w32(emu, ptm + 4 * i as u32, *v as u32);
+    }
+    done(ptm)
+}
+
+/// localtime: struct tm's nine fields of time_t `t`.
+pub fn local_tm(emu: &mut Emu, t: u32) -> [i64; 9] {
+    let local = t as i32 as i64 + tz_secs(emu);
     let days = local.div_euclid(SECS_PER_DAY);
     let secs = local.rem_euclid(SECS_PER_DAY);
     let (y, m, d) = civil_from_days(days);
     let yday = days - days_from_civil(y, 1, 1);
     let wday = (days + EPOCH_WEEKDAY).rem_euclid(7);
-    let ptm = if a.r[1] != 0 { a.r[1] } else { addr(emu, STATIC_TM) };
-    let f = [secs % 60, secs / 60 % 60, secs / 3600, d as i64, m as i64 - 1, y - TM_YEAR_BASE, wday, yday, 0];
-    for (i, v) in f.iter().enumerate() {
-        mem::w32(emu, ptm + 4 * i as u32, *v as u32);
-    }
-    done(ptm)
+    [secs % 60, secs / 60 % 60, secs / 3600, d as i64, m as i64 - 1, y - TM_YEAR_BASE, wday, yday, 0]
 }
 
 /// ?AfxMessageBox@@YAHPBGII@Z (lpszText, nType, nIDHelp): through CWinApp::DoMessageBox.
